@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import os from 'node:os';
 import mongoose from 'mongoose';
 import { env } from '../../src/config/env';
 
@@ -8,6 +9,9 @@ export async function connectTestDatabase(): Promise<void> {
     dbName: `test-${randomUUID()}`,
     // Below Jest's 5 s limit, so a failure shows the real connection error.
     serverSelectionTimeoutMS: 4_000,
+    // The driver loads `os` with import(), which Jest blocks. MongoDB then rejects the
+    // connection. Remove this once NODE-7832 is fixed in the driver.
+    runtimeAdapters: { os },
   });
 }
 
