@@ -8,6 +8,7 @@ import { buildListQuery, type ProductSearch } from '../src/modules/products/prod
  * Uses its own temporary database and drops it afterwards.
  */
 const PRODUCT_COUNT = 20_000;
+const RUNS = 7;
 const uri = process.env.MONGODB_URI ?? 'mongodb://127.0.0.1:27017/?replicaSet=rs0';
 
 const categoryIds = Array.from({ length: 20 }, () => new Types.ObjectId());
@@ -34,7 +35,12 @@ interface Stage {
 }
 interface Explained {
   queryPlanner: { winningPlan: Stage };
-  executionStats: { totalDocsExamined: number; nReturned: number; executionTimeMillis: number };
+  executionStats: {
+    totalDocsExamined: number;
+    totalKeysExamined: number;
+    nReturned: number;
+    executionTimeMillis: number;
+  };
 }
 
 function stagesOf({ stage, inputStage, inputStages = [] }: Stage): string[] {
@@ -49,8 +55,15 @@ async function measure(search: ProductSearch, useIndexes: boolean) {
     return (await query.explain('executionStats')) as unknown as Explained;
   };
   await run(); // warm up, so both cases read from memory
-  const { queryPlanner, executionStats } = await run();
-  return { ...executionStats, stages: stagesOf(queryPlanner.winningPlan) };
+  const results: Explained[] = [];
+  for (let i = 0; i < RUNS; i++) results.push(await run());
+  const times = results.map((r) => r.executionStats.executionTimeMillis).sort((a, b) => a - b);
+  const { queryPlanner, executionStats } = results[0]!;
+  return {
+    ...executionStats,
+    medianMs: times[Math.floor(RUNS / 2)],
+    stages: stagesOf(queryPlanner.winningPlan),
+  };
 }
 
 async function main(): Promise<void> {
@@ -67,7 +80,7 @@ async function main(): Promise<void> {
         sku: `SKU-${i}`,
         pricePaise: 10_000 + ((i * 7_919) % 490_000),
         categoryId: categoryIds[(i * 31) % categoryIds.length],
-        isActive: i % 20 !== 0,
+        isActive: i % 19 !== 0, // shares no factor with 20, so every category gets both kinds
         createdAt: new Date(Date.UTC(2026, 0, 1) + i * 60_000),
       })),
     );
@@ -77,13 +90,15 @@ async function main(): Promise<void> {
       const without = await measure(search, false);
       const withIndex = await measure(search, true);
       if (withIndex.stages.includes('COLLSCAN')) throw new Error(`"${name}" scans everything`);
+      if (withIndex.nReturned !== search.limit) throw new Error(`"${name}" returned too few`);
       rows.push({
         query: name,
         returned: withIndex.nReturned,
-        'read (no index)': without.totalDocsExamined,
-        'read (index)': withIndex.totalDocsExamined,
-        'ms (no index)': without.executionTimeMillis,
-        'ms (index)': withIndex.executionTimeMillis,
+        'docs (no index)': without.totalDocsExamined,
+        'docs (index)': withIndex.totalDocsExamined,
+        'index keys': withIndex.totalKeysExamined,
+        'ms (no index)': without.medianMs,
+        'ms (index)': withIndex.medianMs,
         'index plan': withIndex.stages.join(' < '),
       });
     }
