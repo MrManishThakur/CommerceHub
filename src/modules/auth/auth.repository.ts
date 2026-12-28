@@ -47,6 +47,10 @@ export async function savePasswordReset(
   await PasswordResetModel.updateOne({ userId }, { tokenHash, expiresAt }, { upsert: true });
 }
 
+export async function deletePasswordReset(userId: string, session: ClientSession): Promise<void> {
+  await PasswordResetModel.deleteOne({ userId }, { session });
+}
+
 /** Finds and deletes in one step, so a reset token works only once. */
 export async function consumePasswordReset(
   tokenHash: string,

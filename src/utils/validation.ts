@@ -5,6 +5,10 @@ import { slugify } from './slug';
 export const objectIdSchema = z.string().regex(/^[a-f\d]{24}$/i, 'Must be a valid ID');
 export const idParamsSchema = z.object({ id: objectIdSchema });
 
+export function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 export const slugSchema = z
   .string()
   .max(120)

@@ -58,6 +58,8 @@ export async function login({ email, password }: LoginInput): Promise<AuthResult
   const hash = user?.passwordHash ?? (await (dummyHash ??= hashPassword(createRandomToken())));
   const passwordMatches = await verifyPassword(password, hash);
   if (!user || !passwordMatches) throw new AppError(401, 'Invalid email or password');
+  // Said only after the right password, so it does not reveal accounts to strangers.
+  if (!user.isActive) throw new AppError(403, 'This account is disabled');
   return startSession(toPublicUser(user));
 }
 
@@ -82,7 +84,10 @@ export async function refresh(token: string | undefined): Promise<AuthResult> {
   }
 
   const user = await userRepository.findUserById(session.userId);
-  if (!user) throw invalid;
+  if (!user?.isActive) {
+    await authRepository.deleteSession(sessionId);
+    throw invalid;
+  }
   const publicUser = toPublicUser(user);
   return {
     user: publicUser,
@@ -99,13 +104,13 @@ export async function logout(token: string | undefined): Promise<void> {
 
 export async function getCurrentUser(id: string): Promise<PublicUser> {
   const user = await userRepository.findUserById(id);
-  if (!user) throw new AppError(401, 'Account no longer exists');
+  if (!user?.isActive) throw new AppError(401, 'Account is no longer available');
   return toPublicUser(user);
 }
 
 export async function sendPasswordReset(email: string): Promise<void> {
   const user = await userRepository.findUserByEmail(email);
-  if (!user) return;
+  if (!user?.isActive) return;
 
   const token = createRandomToken();
   const expiresAt = new Date(Date.now() + RESET_TTL_MINUTES * 60 * 1000);

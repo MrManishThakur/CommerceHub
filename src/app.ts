@@ -8,6 +8,7 @@ import { notFound } from './middleware/not-found';
 import { requestLogger } from './middleware/request-logger';
 import { createAuthRoutes } from './modules/auth/auth.routes';
 import { categoryRoutes } from './modules/categories/category.routes';
+import { customerRoutes } from './modules/customers/customer.routes';
 import { healthRoutes } from './modules/health/health.routes';
 import { productRoutes } from './modules/products/product.routes';
 import { userRoutes } from './modules/users/user.routes';
@@ -26,6 +27,7 @@ export function createApp(): Express {
   app.use('/api/v1/health', healthRoutes);
   app.use('/api/v1/auth', createAuthRoutes());
   app.use('/api/v1/users', userRoutes);
+  app.use('/api/v1/customers', customerRoutes);
   app.use('/api/v1/categories', categoryRoutes);
   app.use('/api/v1/products', productRoutes);
 

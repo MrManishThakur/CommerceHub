@@ -2,7 +2,7 @@
 
 E-commerce management and order processing backend built with Node.js, Express 5, TypeScript and MongoDB.
 
-**Status:** Phase 3 of 15 (products and categories). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+**Status:** Phase 4 of 15 (customers). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Run locally
 
@@ -32,7 +32,15 @@ Without Docker, skip the `docker compose` line and set `MONGODB_URI` in `.env` t
 | `GET /api/v1/auth/me` | Current user (access token) |
 | `POST /api/v1/auth/forgot-password` | Email a reset link |
 | `POST /api/v1/auth/reset-password` | Set a new password and end all logins |
-| `POST /api/v1/users` | Create a staff, manager or admin account (admin only) |
+| `POST /api/v1/users` | Create a staff, manager or admin account (admin) |
+| `GET /api/v1/users`, `/users/:id` | List and view users: `role`, `status`, `q`, `page`, `limit` (admin) |
+| `PATCH /api/v1/users/:id` | Change a staff role, or disable and enable any account (admin) |
+| `GET`, `PATCH /api/v1/customers/me` | Own profile (customer) |
+| `POST /api/v1/customers/me/addresses` | Add an address, up to 10 (customer) |
+| `PUT`, `DELETE /api/v1/customers/me/addresses/:addressId` | Replace or delete an address (customer) |
+| `PUT /api/v1/customers/me/default-address` | Choose the default address (customer) |
+| `GET`, `POST`, `PATCH /api/v1/customers` | Find, create and edit customers (manager, admin) |
+| `DELETE /api/v1/customers/:id` | Permanently delete a customer's data (admin) |
 | `GET /api/v1/categories` | Category tree |
 | `GET /api/v1/categories/:id` | One category |
 | `POST`, `PATCH`, `DELETE /api/v1/categories` | Manage categories (manager, admin) |

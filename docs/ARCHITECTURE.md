@@ -28,6 +28,16 @@ Expected failures throw `AppError`. Anything else is logged and returned as a ge
 | In-memory rate limits | Enough for one server until Phase 9 moves them to Redis |
 | Categories store all their ancestors | A category and its subcategories are found with one indexed query |
 | MongoDB text index for search | Free and built in; matches whole words, not typos or parts of words |
+| A customer profile has the same ID as its user | One ID for tokens, profiles and orders |
+| Addresses embedded in the profile, at most 10 | Always read together; the limit is enforced in one atomic update |
+
+## Customers and users
+
+- `users` holds the login, name, email and phone. `customers` holds addresses. Registration creates both in one transaction.
+- Customers use `/customers/me`, where the ID comes only from the token. Address queries always include the customer's ID.
+- Managers and admins can view and edit customers. Only admins can delete them or manage users.
+- Disabling an account ends its sessions. An access token already issued works for up to 15 more minutes.
+- An admin cannot change their own role or status. Each change also re-checks and locks the acting admin (`lockActiveAdmin`), so two admins cannot disable each other at once.
 
 ## Catalog
 
@@ -52,8 +62,8 @@ Clients must not send two refresh requests at once: the second would look like t
 |---|---|---|
 | 1 | Project setup | Done |
 | 2 | Authentication and authorization | Done |
-| 3 | Products and categories | In review |
-| 4 | Customers | |
+| 3 | Products and categories | Done |
+| 4 | Customers | In review |
 | 5 | Inventory | |
 | 6 | Cart | |
 | 7 | Orders | |
