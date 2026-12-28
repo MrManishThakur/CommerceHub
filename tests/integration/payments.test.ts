@@ -145,14 +145,20 @@ const refundEvent = (event: string, id: string, amount = PRICE) =>
     },
   });
 
-function verify(orderId: string, razorpayOrderId: string, signedOrderId = razorpayOrderId) {
-  return send('post', `/orders/${orderId}/payment/verify`, {
+function verify(
+  orderId: string,
+  razorpayOrderId: string,
+  signedOrderId = razorpayOrderId,
+  customer = ASHA,
+) {
+  const body = {
     razorpay_payment_id: PAYMENT_ID,
     razorpay_order_id: razorpayOrderId,
     razorpay_signature: createHmac('sha256', 'test-key-secret')
       .update(`${signedOrderId}|${PAYMENT_ID}`)
       .digest('hex'),
-  });
+  };
+  return send('post', `/orders/${orderId}/payment/verify`, body, customer);
 }
 
 const cancel = (orderId: string) => send('post', `/orders/${orderId}/cancel`, {});
@@ -208,7 +214,9 @@ describe('starting a payment', () => {
     const { orderId, razorpayOrderId } = await orderAndPay();
     await send('post', `/orders/${orderId}/payment`, undefined, RAVI).expect(404);
     await send('get', `/orders/${orderId}/payment`, undefined, RAVI).expect(404);
-    await verify(orderId, razorpayOrderId).expect(200);
+    provider.payment = paymentEntity(razorpayOrderId);
+    await verify(orderId, razorpayOrderId, razorpayOrderId, RAVI).expect(404);
+    expect(await state(orderId)).toEqual(UNPAID);
   });
 
   it('refuses cancelled orders, and releases the stock of expired ones', async () => {
