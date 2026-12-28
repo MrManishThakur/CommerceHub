@@ -1,7 +1,7 @@
 import type { ClientSession } from 'mongoose';
 import { rejectDuplicates, withTransaction } from '../../config/database';
 import { AppError } from '../../utils/app-error';
-import type { AuthUser } from '../../utils/tokens';
+import { isStaff, type AuthUser } from '../../utils/tokens';
 import { resolveSlug } from '../../utils/validation';
 import { findSubtreeIds, lockCategory } from '../categories/category.repository';
 import { deleteUnreservedInventory, insertInventory } from '../inventory/inventory.repository';
@@ -10,7 +10,6 @@ import * as productRepository from './product.repository';
 import type { CreateProductInput, ListProductsInput, UpdateProductInput } from './product.schema';
 
 const notFound = () => new AppError(404, 'Product not found');
-const isStaff = (viewer?: AuthUser) => viewer !== undefined && viewer.role !== 'customer';
 
 function toProduct(product: ProductDocument) {
   return {

@@ -5,6 +5,7 @@ import { createRandomToken } from '../../utils/tokens';
 import * as authRepository from '../auth/auth.repository';
 import { sendPasswordReset } from '../auth/auth.service';
 import { deleteCart } from '../cart/cart.repository';
+import { hasOpenOrders } from '../orders/order.repository';
 import * as userRepository from '../users/user.repository';
 import type { ListUsersInput } from '../users/user.schema';
 import { createUser, listUsers, toUserDetails, type UserDetails } from '../users/user.service';
@@ -70,12 +71,19 @@ export async function updateCustomer(
   return getCustomer(id);
 }
 
-/** Removes personal data for good. To keep it but block access, disable the account instead. */
+/**
+ * Removes the account for good. Finished orders stay, including their shipping address,
+ * as sales records. To only block access, disable the account instead.
+ */
 export async function deleteCustomer(id: string): Promise<void> {
   await withTransaction(async (session) => {
     if (!(await userRepository.deleteCustomerUser(id, session))) throw customerNotFound();
-    await customerRepository.deleteCustomer(id, session);
+    // Checkout locks the cart, so deleting it here conflicts with a checkout in progress.
     await deleteCart(id, session);
+    if (await hasOpenOrders(id, session)) {
+      throw new AppError(409, 'This customer has open orders');
+    }
+    await customerRepository.deleteCustomer(id, session);
     await authRepository.deleteUserSessions(id, session);
     await authRepository.deletePasswordReset(id, session);
   });

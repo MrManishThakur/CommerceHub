@@ -30,6 +30,7 @@ function toMovement(movement: MovementDocument) {
     reason: movement.reason ?? null,
     note: movement.note ?? null,
     actorId: movement.actorId?.toString() ?? null,
+    orderId: movement.orderId?.toString() ?? null,
     createdAt: movement.createdAt,
   };
 }
@@ -45,6 +46,7 @@ interface StockChange {
   reason?: string;
   note?: string;
   actorId?: string;
+  orderId?: string;
 }
 
 /** Changes stock and records the movement in the caller's transaction: both happen, or neither. */
@@ -97,10 +99,11 @@ export async function reserveStock(
   productId: string,
   quantity: number,
   session: ClientSession,
+  orderId?: string,
 ): Promise<void> {
   assertQuantity(quantity);
   await applyChange(
-    { productId, type: 'reservation', available: -quantity, reserved: quantity },
+    { productId, type: 'reservation', available: -quantity, reserved: quantity, orderId },
     session,
   );
 }
@@ -110,10 +113,11 @@ export async function releaseStock(
   productId: string,
   quantity: number,
   session: ClientSession,
+  orderId?: string,
 ): Promise<void> {
   assertQuantity(quantity);
   await applyChange(
-    { productId, type: 'release', available: quantity, reserved: -quantity },
+    { productId, type: 'release', available: quantity, reserved: -quantity, orderId },
     session,
   );
 }
@@ -123,9 +127,29 @@ export async function commitStock(
   productId: string,
   quantity: number,
   session: ClientSession,
+  orderId?: string,
 ): Promise<void> {
   assertQuantity(quantity);
-  await applyChange({ productId, type: 'sale', available: 0, reserved: -quantity }, session);
+  await applyChange(
+    { productId, type: 'sale', available: 0, reserved: -quantity, orderId },
+    session,
+  );
+}
+
+/** A paid order was cancelled before shipping: sold stock goes back on sale. */
+export async function returnStock(
+  productId: string,
+  quantity: number,
+  session: ClientSession,
+  orderId?: string,
+): Promise<void> {
+  assertQuantity(quantity);
+  // A sold product may have been deleted since. Its order must still be cancellable.
+  if (!(await inventoryRepository.findInventory(productId, session))) return;
+  await applyChange(
+    { productId, type: 'return', available: quantity, reserved: 0, orderId },
+    session,
+  );
 }
 
 /** A negative quantity would turn a reservation into free stock. */

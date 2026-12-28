@@ -32,6 +32,30 @@ Expected failures throw `AppError`. Anything else is logged and returned as a ge
 | Addresses embedded in the profile, at most 10 | Always read together; the limit is enforced in one atomic update |
 | Stock in its own collection | Stock changes often and products rarely, so they do not conflict |
 | Carts store no trusted price | Totals always use the current product price |
+| Checkout in one transaction | Stock, order and cart change together or not at all |
+| Required `Idempotency-Key` | A retried checkout returns the first order |
+
+## Orders
+
+Checkout, in one transaction:
+
+1. Lock the cart. A repeated or simultaneous checkout waits here.
+2. If this customer already used the key, return that order.
+3. Price the cart from the database. Stop if an item cannot be bought or the total differs from what the customer saw.
+4. Reserve stock, save the order with copies of the products and address, and empty the cart.
+
+`order.status.ts` lists every allowed status change and its stock effect:
+
+| Change | Stock |
+|---|---|
+| Pending → Confirmed | Reserved stock is sold |
+| Pending → Cancelled, Payment Failed | Reservation is released |
+| Confirmed, Processing → Cancelled | Sold stock is returned |
+| Confirmed → Processing → Shipped → Delivered | No change |
+
+- Only a verified payment can confirm an order. There is no route for it.
+- Customers can cancel until processing starts. Managers and admins can cancel until shipping.
+- A reservation is due to expire after 30 minutes. Phase 10 adds the job that releases it.
 
 ## Cart
 
@@ -54,6 +78,7 @@ Expected failures throw `AppError`. Anything else is logged and returned as a ge
 | Checkout | −n | +n | `reservation` |
 | Cancelled, failed or expired | +n | −n | `release` |
 | Paid | | −n | `sale` |
+| Paid order cancelled | +n | | `return` |
 
 ## Customers and users
 
@@ -89,8 +114,8 @@ Clients must not send two refresh requests at once: the second would look like t
 | 3 | Products and categories | Done |
 | 4 | Customers | Done |
 | 5 | Inventory | Done |
-| 6 | Cart | In review |
-| 7 | Orders | |
+| 6 | Cart | Done |
+| 7 | Orders | In review |
 | 8 | Payments | |
 | 9 | Redis | |
 | 10 | Background jobs | |

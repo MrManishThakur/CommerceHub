@@ -18,6 +18,7 @@ export interface NewMovement {
   reason?: string;
   note?: string;
   actorId?: string;
+  orderId?: string;
 }
 
 export interface LowStockItem {

@@ -2,7 +2,7 @@
 
 E-commerce management and order processing backend built with Node.js, Express 5, TypeScript and MongoDB.
 
-**Status:** Phase 6 of 15 (cart). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+**Status:** Phase 7 of 15 (orders). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Run locally
 
@@ -55,6 +55,10 @@ Without Docker, skip the `docker compose` line and set `MONGODB_URI` in `.env` t
 | `GET`, `DELETE /api/v1/cart` | View or clear the cart (customer) |
 | `POST /api/v1/cart/items` | Add a product (customer) |
 | `PATCH`, `DELETE /api/v1/cart/items/:productId` | Set the quantity, or remove the product (customer) |
+| `POST /api/v1/orders` | Check out the cart, with an `Idempotency-Key` header (customer) |
+| `GET /api/v1/orders`, `/orders/:id` | Own orders (customer), or all orders with `status`, `customerId`, `orderNumber` (staff, manager, admin) |
+| `PATCH /api/v1/orders/:id/status` | Move to `processing`, `shipped` or `delivered` (staff, manager, admin) |
+| `POST /api/v1/orders/:id/cancel` | Cancel an order (customer, manager, admin) |
 
 Prices are whole paise: `49900` means ₹499.00. Guests and customers see only active products.
 

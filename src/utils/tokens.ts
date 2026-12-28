@@ -9,6 +9,10 @@ export interface AuthUser {
   role: Role;
 }
 
+export function isStaff(user?: AuthUser): boolean {
+  return user !== undefined && user.role !== 'customer';
+}
+
 const ISSUER = 'commercehub';
 const ALGORITHM = 'HS256';
 const claimsSchema = z.object({ sub: z.string(), role: z.enum(ROLES) });

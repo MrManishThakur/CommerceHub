@@ -12,6 +12,7 @@ import { categoryRoutes } from './modules/categories/category.routes';
 import { customerRoutes } from './modules/customers/customer.routes';
 import { healthRoutes } from './modules/health/health.routes';
 import { inventoryRoutes } from './modules/inventory/inventory.routes';
+import { orderRoutes } from './modules/orders/order.routes';
 import { productRoutes } from './modules/products/product.routes';
 import { userRoutes } from './modules/users/user.routes';
 
@@ -34,6 +35,7 @@ export function createApp(): Express {
   app.use('/api/v1/products', productRoutes);
   app.use('/api/v1/inventory', inventoryRoutes);
   app.use('/api/v1/cart', cartRoutes);
+  app.use('/api/v1/orders', orderRoutes);
 
   app.use(notFound);
   app.use(errorHandler);

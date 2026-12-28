@@ -8,8 +8,11 @@ export async function insertCustomer(id: string, session: ClientSession): Promis
   await CustomerModel.create([{ _id: id }], { session });
 }
 
-export async function findCustomer(id: string): Promise<CustomerDocument | null> {
-  return CustomerModel.findById(id);
+export async function findCustomer(
+  id: string,
+  session: ClientSession | null = null,
+): Promise<CustomerDocument | null> {
+  return CustomerModel.findById(id).session(session);
 }
 
 /** The limit is part of the filter, so simultaneous requests cannot exceed it. */

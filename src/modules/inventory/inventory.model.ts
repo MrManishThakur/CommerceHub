@@ -13,7 +13,7 @@ const inventorySchema = new Schema(
   { timestamps: true },
 );
 
-export const MOVEMENT_TYPES = ['adjustment', 'reservation', 'release', 'sale'] as const;
+export const MOVEMENT_TYPES = ['adjustment', 'reservation', 'release', 'sale', 'return'] as const;
 export type MovementType = (typeof MOVEMENT_TYPES)[number];
 
 /** One record per stock change. Never updated or deleted. */
@@ -27,6 +27,7 @@ const movementSchema = new Schema(
     reservedAfter: { type: Number, required: true },
     reason: { type: String, default: null },
     note: { type: String, default: null },
+    orderId: { type: Schema.Types.ObjectId, ref: 'Order', default: null },
     /** Who made the change. null when the system did. */
     actorId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
   },
