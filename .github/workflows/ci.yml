@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'phase-*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  # Proves that the compiled API works with the Docker Compose services.
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: docker compose up -d --wait
+      - run: npm ci
+      - run: npm run build
+      - name: Start the API and check its health
+        env:
+          NODE_ENV: production
+          MONGODB_URI: mongodb://127.0.0.1:27017/commercehub?replicaSet=rs0
+        run: |
+          npm start &
+          curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-all-errors \
+            http://localhost:5000/api/v1/health
