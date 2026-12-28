@@ -2,7 +2,7 @@
 
 E-commerce management and order processing backend built with Node.js, Express 5, TypeScript and MongoDB.
 
-**Status:** Phase 7 of 15 (orders). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+**Status:** Phase 8 of 15 (payments). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Run locally
 
@@ -59,12 +59,28 @@ Without Docker, skip the `docker compose` line and set `MONGODB_URI` in `.env` t
 | `GET /api/v1/orders`, `/orders/:id` | Own orders (customer), or all orders with `status`, `customerId`, `orderNumber` (staff, manager, admin) |
 | `PATCH /api/v1/orders/:id/status` | Move to `processing`, `shipped` or `delivered` (staff, manager, admin) |
 | `POST /api/v1/orders/:id/cancel` | Cancel an order (customer, manager, admin) |
+| `POST /api/v1/orders/:id/payment` | Start or resume a payment (customer) |
+| `POST /api/v1/orders/:id/payment/verify` | Check a payment after Razorpay's window closes (customer) |
+| `GET /api/v1/orders/:id/payment` | Payment status (owner, staff, manager, admin) |
+| `POST /api/v1/orders/:id/payment/refund` | Retry a refund that failed or is stuck (manager, admin) |
+| `POST /api/v1/webhooks/razorpay` | Signed events from Razorpay |
 
 Prices are whole paise: `49900` means ₹499.00. Guests and customers see only active products.
 
 Send the access token as `Authorization: Bearer <token>`. The refresh token is an `HttpOnly` cookie.
 
 Mailpit inbox (Docker only): http://localhost:8025
+
+## Try a test payment
+
+Payments use Razorpay's test mode, so no real money moves. The API refuses live keys.
+
+1. In the Razorpay dashboard, switch to test mode and create an API key.
+2. Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` in `.env`. The webhook secret can be any random text of 16 or more characters. Restart the API.
+3. Place an order, then run `npm run checkout:page` and open http://localhost:3000.
+4. Paste the customer's access token and the order ID, and pay.
+
+Razorpay cannot send webhooks to localhost. Locally, the `verify` request confirms the payment.
 
 ## Checks
 

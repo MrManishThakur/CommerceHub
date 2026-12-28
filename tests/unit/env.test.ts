@@ -2,6 +2,11 @@ import { parseEnv } from '../../src/config/env';
 
 const MONGODB_URI = 'mongodb://localhost:27017/test';
 const base = { MONGODB_URI, JWT_SECRET: 'x'.repeat(32), SMTP_URL: 'smtp://localhost:1025' };
+const razorpay = {
+  RAZORPAY_KEY_ID: 'rzp_test_abc',
+  RAZORPAY_KEY_SECRET: 'secret',
+  RAZORPAY_WEBHOOK_SECRET: 'x'.repeat(16),
+};
 
 describe('parseEnv', () => {
   it('applies defaults and converts types', () => {
@@ -27,8 +32,16 @@ describe('parseEnv', () => {
     ['NODE_ENV', { ...base, NODE_ENV: 'prod' }],
     ['CORS_ORIGINS', { ...base, CORS_ORIGINS: 'https://a.com/' }],
     ['CORS_ORIGINS', { ...base, CORS_ORIGINS: '*' }],
+    ['RAZORPAY_KEY_ID', { ...base, ...razorpay, RAZORPAY_KEY_ID: 'rzp_live_abc' }],
+    ['RAZORPAY_KEY_ID', { ...base, ...razorpay, RAZORPAY_KEY_SECRET: '' }],
   ])('rejects invalid %s: %j', (name, source) => {
     expect(() => parseEnv(source)).toThrow(name);
+  });
+
+  it('accepts all Razorpay settings, or empty ones', () => {
+    expect(parseEnv({ ...base, ...razorpay })).toMatchObject(razorpay);
+    const empty = { RAZORPAY_KEY_ID: '', RAZORPAY_KEY_SECRET: '', RAZORPAY_WEBHOOK_SECRET: '' };
+    expect(parseEnv({ ...base, ...empty }).RAZORPAY_KEY_ID).toBeUndefined();
   });
 
   it('never prints the rejected value', () => {

@@ -34,6 +34,28 @@ Expected failures throw `AppError`. Anything else is logged and returned as a ge
 | Carts store no trusted price | Totals always use the current product price |
 | Checkout in one transaction | Stock, order and cart change together or not at all |
 | Required `Idempotency-Key` | A retried checkout returns the first order |
+| Webhook and API check share one function | A payment is confirmed the same way whichever arrives first |
+| Refunds are saved before they are sent | A network failure cannot lose one |
+
+## Payments
+
+1. `POST /orders/:id/payment` creates a Razorpay order for the amount in our database.
+2. The customer pays in Razorpay's window. Card details never reach this API.
+3. Either the webhook or the `verify` request reports the payment. Both end in `applyCapture`, which confirms the order and sells the stock.
+
+- Webhook signatures are checked against the raw body, before any parsing.
+- Each webhook's event ID is saved in the same transaction as its effect, so a repeat does nothing.
+- `verify` checks the browser's signature and then asks Razorpay whether the money was captured.
+
+| Situation | Result |
+|---|---|
+| A payment attempt fails | The order stays pending, and the customer can try again |
+| Payment arrives late, order still pending | Confirmed: the stock was still held |
+| Payment arrives after the order was cancelled or expired | Refunded automatically |
+| A paid order is cancelled | Refunded automatically |
+| A refund cannot be sent, or fails | Stays `refund_pending` or `refund_failed`; a manager can retry |
+
+Each refund has an idempotency key that changes only after a refund has really failed, so a retry cannot refund twice.
 
 ## Orders
 
@@ -115,8 +137,8 @@ Clients must not send two refresh requests at once: the second would look like t
 | 4 | Customers | Done |
 | 5 | Inventory | Done |
 | 6 | Cart | Done |
-| 7 | Orders | In review |
-| 8 | Payments | |
+| 7 | Orders | Done |
+| 8 | Payments | In review |
 | 9 | Redis | |
 | 10 | Background jobs | |
 | 11 | Analytics and activity logs | |

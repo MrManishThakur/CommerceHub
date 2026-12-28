@@ -13,6 +13,7 @@ import { customerRoutes } from './modules/customers/customer.routes';
 import { healthRoutes } from './modules/health/health.routes';
 import { inventoryRoutes } from './modules/inventory/inventory.routes';
 import { orderRoutes } from './modules/orders/order.routes';
+import { paymentRoutes, webhookRoutes } from './modules/payments/payment.routes';
 import { productRoutes } from './modules/products/product.routes';
 import { userRoutes } from './modules/users/user.routes';
 
@@ -24,6 +25,8 @@ export function createApp(): Express {
   app.use(requestLogger);
   app.use(helmet());
   app.use(cors({ origin: env.CORS_ORIGINS, credentials: true }));
+  // Before the JSON parser: the webhook signature covers the exact bytes received.
+  app.use('/api/v1/webhooks', webhookRoutes);
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
 
@@ -35,6 +38,7 @@ export function createApp(): Express {
   app.use('/api/v1/products', productRoutes);
   app.use('/api/v1/inventory', inventoryRoutes);
   app.use('/api/v1/cart', cartRoutes);
+  app.use('/api/v1/orders/:id/payment', paymentRoutes);
   app.use('/api/v1/orders', orderRoutes);
 
   app.use(notFound);

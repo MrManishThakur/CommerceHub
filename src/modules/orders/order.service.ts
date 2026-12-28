@@ -14,6 +14,8 @@ import {
   reserveStock,
   returnStock,
 } from '../inventory/inventory.service';
+import { requestRefund } from '../payments/payment.repository';
+import { startRefund } from '../payments/refund.service';
 import { findProductsByIds } from '../products/product.repository';
 import type { OrderDocument } from './order.model';
 import * as orderRepository from './order.repository';
@@ -227,12 +229,13 @@ export async function updateStatus(
   });
 }
 
+/** Cancelling a paid order also refunds it in full. */
 export async function cancelOrder(
   orderId: string,
   reason: string | undefined,
   actor: AuthUser,
 ): Promise<Order> {
-  return withTransaction(async (session) => {
+  const { order, needsRefund } = await withTransaction(async (session) => {
     const order = await orderRepository.findOrder(orderId, ownerFilter(actor), session);
     if (!order) throw notFound();
     if (actor.role === 'customer' && order.status === 'processing') {
@@ -244,8 +247,12 @@ export async function cancelOrder(
       { actorId: actor.id, note: reason },
       session,
     );
-    return toOrder(updated, actor);
+    // Saved with the cancellation, so a crash after this point cannot lose the refund.
+    const needsRefund = await requestRefund(order.id, session);
+    return { order: toOrder(updated, actor), needsRefund };
   });
+  if (needsRefund) startRefund(orderId);
+  return order;
 }
 
 /** Customers can reach only their own orders. */

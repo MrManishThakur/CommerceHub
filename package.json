@@ -18,7 +18,8 @@
     "test:unit": "jest --selectProjects unit",
     "test:integration": "jest --selectProjects integration",
     "seed:admin": "tsx src/scripts/seed-admin.ts",
-    "explain:products": "tsx scripts/explain-products.ts"
+    "explain:products": "tsx scripts/explain-products.ts",
+    "checkout:page": "tsx scripts/checkout-page.ts"
   },
   "dependencies": {
     "cookie-parser": "^1.4.7",

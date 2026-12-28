@@ -1,6 +1,10 @@
 import { existsSync } from 'node:fs';
 import { z } from 'zod';
 
+/** An empty value in .env counts as not set. */
+const optionalSecret = (schema: z.ZodString) =>
+  z.preprocess((value) => (value === '' ? undefined : value), schema.optional());
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(5000),
@@ -27,7 +31,17 @@ const envSchema = z.object({
   /** Frontend address, used to build links in emails. */
   APP_URL: z.url().default('http://localhost:3000'),
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
-});
+  // Without these the API still runs, but cannot take payments. Live keys are refused,
+  // so this project can never move real money.
+  RAZORPAY_KEY_ID: optionalSecret(z.string().regex(/^rzp_test_/, 'Only test keys are allowed')),
+  RAZORPAY_KEY_SECRET: optionalSecret(z.string()),
+  RAZORPAY_WEBHOOK_SECRET: optionalSecret(z.string().min(16, 'Must have at least 16 characters')),
+}).refine(
+  (env) =>
+    new Set([!env.RAZORPAY_KEY_ID, !env.RAZORPAY_KEY_SECRET, !env.RAZORPAY_WEBHOOK_SECRET])
+      .size === 1,
+  { path: ['RAZORPAY_KEY_ID'], message: 'Set all three RAZORPAY_ values, or none of them' },
+);
 
 export type Env = z.infer<typeof envSchema>;
 
