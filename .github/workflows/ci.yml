@@ -23,6 +23,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - run: npm run explain:products
 
   # Proves that the compiled API works with the Docker Compose services.
   smoke:

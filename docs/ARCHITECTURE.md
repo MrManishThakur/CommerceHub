@@ -26,6 +26,14 @@ Expected failures throw `AppError`. Anything else is logged and returned as a ge
 | One `sessions` document per login | Refresh rotation and revocation are single atomic updates |
 | Argon2id from `node:crypto` | No native package to install |
 | In-memory rate limits | Enough for one server until Phase 9 moves them to Redis |
+| Categories store all their ancestors | A category and its subcategories are found with one indexed query |
+| MongoDB text index for search | Free and built in; matches whole words, not typos or parts of words |
+
+## Catalog
+
+- New products are inactive. Only active products are public.
+- A category with subcategories or active products cannot be deleted. Its inactive products lose their category and need a new one before activation.
+- Transactions that depend on a category also write to it (`lockCategory`). Without that write, a delete and an insert could both succeed and leave a product in a missing category (write skew).
 
 ## Authentication
 
@@ -43,8 +51,8 @@ Clients must not send two refresh requests at once: the second would look like t
 | # | Phase | Status |
 |---|---|---|
 | 1 | Project setup | Done |
-| 2 | Authentication and authorization | In review |
-| 3 | Products and categories | |
+| 2 | Authentication and authorization | Done |
+| 3 | Products and categories | In review |
 | 4 | Customers | |
 | 5 | Inventory | |
 | 6 | Cart | |

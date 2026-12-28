@@ -2,7 +2,7 @@
 
 E-commerce management and order processing backend built with Node.js, Express 5, TypeScript and MongoDB.
 
-**Status:** Phase 2 of 15 (authentication). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+**Status:** Phase 3 of 15 (products and categories). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Run locally
 
@@ -33,6 +33,15 @@ Without Docker, skip the `docker compose` line and set `MONGODB_URI` in `.env` t
 | `POST /api/v1/auth/forgot-password` | Email a reset link |
 | `POST /api/v1/auth/reset-password` | Set a new password and end all logins |
 | `POST /api/v1/users` | Create a staff, manager or admin account (admin only) |
+| `GET /api/v1/categories` | Category tree |
+| `GET /api/v1/categories/:id` | One category |
+| `POST`, `PATCH`, `DELETE /api/v1/categories` | Manage categories (manager, admin) |
+| `GET /api/v1/products` | List products: `q`, `categoryId`, `minPrice`, `maxPrice`, `status`, `sort`, `page`, `limit` |
+| `GET /api/v1/products/:id`, `/products/slug/:slug` | One product |
+| `POST`, `PATCH`, `DELETE /api/v1/products` | Manage products (manager, admin) |
+| `PATCH /api/v1/products/:id/status` | Activate or deactivate (manager, admin) |
+
+Prices are whole paise: `49900` means ₹499.00. Guests and customers see only active products.
 
 Send the access token as `Authorization: Bearer <token>`. The refresh token is an `HttpOnly` cookie.
 
@@ -47,5 +56,6 @@ Mailpit inbox (Docker only): http://localhost:8025
 | `npm run test:integration` | Tests against a real MongoDB replica set |
 | `npm test` | All tests |
 | `npm run build` | Compile to `dist/` |
+| `npm run explain:products` | Compare product queries with and without indexes |
 
 Integration tests use the Docker Compose database and Mailpit. To use another replica set, set `TEST_MONGODB_URI`. They create and drop only databases named `test-<uuid>`.

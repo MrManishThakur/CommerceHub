@@ -12,6 +12,12 @@ export const authenticate: RequestHandler = (req, _res, next) => {
   next();
 };
 
+/** For public routes that show more to staff. A bad token is still an error, not a guest. */
+export const authenticateOptional: RequestHandler = (req, res, next) => {
+  if (req.headers.authorization === undefined) next();
+  else authenticate(req, res, next);
+};
+
 /** Are you allowed? Answers 403. Always use it after `authenticate`. */
 export function authorize(...roles: Role[]): RequestHandler {
   return (req, _res, next) => {

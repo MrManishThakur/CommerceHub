@@ -1,4 +1,5 @@
 import mongoose, { type ClientSession } from 'mongoose';
+import { AppError } from '../utils/app-error';
 import { logger } from './logger';
 
 const PING_TIMEOUT_MS = 2_000;
@@ -16,12 +17,25 @@ export async function disconnectDatabase(): Promise<void> {
 }
 
 /** Saves every write made with `session`, or none of them. The callback may run more than once. */
-export async function withTransaction(work: (session: ClientSession) => Promise<void>): Promise<void> {
-  await mongoose.connection.transaction(work);
+export async function withTransaction<T>(work: (session: ClientSession) => Promise<T>): Promise<T> {
+  return mongoose.connection.transaction(work);
 }
 
-export function isDuplicateKeyError(err: unknown): boolean {
+export function isDuplicateKeyError(err: unknown): err is mongoose.mongo.MongoServerError {
   return err instanceof mongoose.mongo.MongoServerError && err.code === 11000;
+}
+
+/** Runs a write and turns a unique index violation into a 409 that names the field. */
+export async function rejectDuplicates<T>(write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (err) {
+    if (!isDuplicateKeyError(err)) throw err;
+    const field = Object.keys(err.keyPattern ?? {})[0] ?? 'value';
+    throw new AppError(409, `This ${field} is already in use`, [
+      { path: field, message: 'Already in use' },
+    ]);
+  }
 }
 
 /** Sends a real command, because a cached connection state can be out of date. */
