@@ -7,6 +7,7 @@ import { errorHandler } from './middleware/error-handler';
 import { notFound } from './middleware/not-found';
 import { requestLogger } from './middleware/request-logger';
 import { createAuthRoutes } from './modules/auth/auth.routes';
+import { cartRoutes } from './modules/cart/cart.routes';
 import { categoryRoutes } from './modules/categories/category.routes';
 import { customerRoutes } from './modules/customers/customer.routes';
 import { healthRoutes } from './modules/health/health.routes';
@@ -32,6 +33,7 @@ export function createApp(): Express {
   app.use('/api/v1/categories', categoryRoutes);
   app.use('/api/v1/products', productRoutes);
   app.use('/api/v1/inventory', inventoryRoutes);
+  app.use('/api/v1/cart', cartRoutes);
 
   app.use(notFound);
   app.use(errorHandler);

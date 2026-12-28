@@ -4,6 +4,7 @@ import { AppError } from '../../utils/app-error';
 import { createRandomToken } from '../../utils/tokens';
 import * as authRepository from '../auth/auth.repository';
 import { sendPasswordReset } from '../auth/auth.service';
+import { deleteCart } from '../cart/cart.repository';
 import * as userRepository from '../users/user.repository';
 import type { ListUsersInput } from '../users/user.schema';
 import { createUser, listUsers, toUserDetails, type UserDetails } from '../users/user.service';
@@ -74,6 +75,7 @@ export async function deleteCustomer(id: string): Promise<void> {
   await withTransaction(async (session) => {
     if (!(await userRepository.deleteCustomerUser(id, session))) throw customerNotFound();
     await customerRepository.deleteCustomer(id, session);
+    await deleteCart(id, session);
     await authRepository.deleteUserSessions(id, session);
     await authRepository.deletePasswordReset(id, session);
   });

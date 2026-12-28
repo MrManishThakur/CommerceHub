@@ -63,8 +63,15 @@ export async function findProducts(
   return { products, total };
 }
 
-export async function findProductById(id: string): Promise<ProductDocument | null> {
-  return ProductModel.findById(id);
+export async function findProductById(
+  id: string,
+  session: ClientSession | null = null,
+): Promise<ProductDocument | null> {
+  return ProductModel.findById(id).session(session);
+}
+
+export async function findProductsByIds(ids: string[]): Promise<ProductDocument[]> {
+  return ProductModel.find({ _id: { $in: ids } });
 }
 
 export async function findProductBySlug(slug: string): Promise<ProductDocument | null> {

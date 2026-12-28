@@ -31,6 +31,16 @@ Expected failures throw `AppError`. Anything else is logged and returned as a ge
 | A customer profile has the same ID as its user | One ID for tokens, profiles and orders |
 | Addresses embedded in the profile, at most 10 | Always read together; the limit is enforced in one atomic update |
 | Stock in its own collection | Stock changes often and products rarely, so they do not conflict |
+| Carts store no trusted price | Totals always use the current product price |
+
+## Cart
+
+- One cart per customer, with the same ID as the customer. It holds product IDs and quantities.
+- Prices and stock are read on every request. `seenPricePaise` is used only to report a price change.
+- An item that cannot be bought stays in the cart with an `issue`: `unavailable`, `out_of_stock` or `insufficient_stock`.
+- The subtotal counts only items without an issue. `canCheckout` is false while any item has one.
+- The cart does not hold stock. Checkout reserves it.
+- Setting an item's quantity also accepts its new price.
 
 ## Inventory
 
@@ -78,8 +88,8 @@ Clients must not send two refresh requests at once: the second would look like t
 | 2 | Authentication and authorization | Done |
 | 3 | Products and categories | Done |
 | 4 | Customers | Done |
-| 5 | Inventory | In review |
-| 6 | Cart | |
+| 5 | Inventory | Done |
+| 6 | Cart | In review |
 | 7 | Orders | |
 | 8 | Payments | |
 | 9 | Redis | |

@@ -45,6 +45,15 @@ export async function findInventory(
   return InventoryModel.findById(productId).session(session);
 }
 
+/** Available quantity by product ID. Products without a record are left out. */
+export async function findAvailableStock(
+  productIds: string[],
+  session: ClientSession | null = null,
+): Promise<Map<string, number>> {
+  const records = await InventoryModel.find({ _id: { $in: productIds } }).session(session);
+  return new Map(records.map((record) => [record.id, record.available]));
+}
+
 /**
  * The only function that changes stock. The filter and the update are one atomic step, so
  * nothing can happen between checking the stock and changing it. Returns null when there
