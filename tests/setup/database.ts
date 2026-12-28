@@ -4,7 +4,11 @@ import { env } from '../../src/config/env';
 
 /** Gives each test file its own database, so files can run in parallel. */
 export async function connectTestDatabase(): Promise<void> {
-  await mongoose.connect(env.MONGODB_URI, { dbName: `test-${randomUUID()}` });
+  await mongoose.connect(env.MONGODB_URI, {
+    dbName: `test-${randomUUID()}`,
+    // Below Jest's 5 s limit, so a failure shows the real connection error.
+    serverSelectionTimeoutMS: 4_000,
+  });
 }
 
 export async function dropTestDatabase(): Promise<void> {

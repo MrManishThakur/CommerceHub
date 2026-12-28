@@ -18,6 +18,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - run: docker compose up -d --wait mongo
       - run: npm ci
       - run: npm run typecheck
       - run: npm test

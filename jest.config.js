@@ -19,13 +19,7 @@ const shared = {
 module.exports = {
   projects: [
     { ...shared, displayName: 'unit', roots: ['<rootDir>/tests/unit'] },
-    {
-      ...shared,
-      displayName: 'integration',
-      roots: ['<rootDir>/tests/integration'],
-      // Only these tests need a real MongoDB replica set.
-      globalSetup: '<rootDir>/tests/setup/global-setup.ts',
-      globalTeardown: '<rootDir>/tests/setup/global-teardown.ts',
-    },
+    // Needs a MongoDB replica set: `docker compose up -d --wait` or TEST_MONGODB_URI.
+    { ...shared, displayName: 'integration', roots: ['<rootDir>/tests/integration'] },
   ],
 };

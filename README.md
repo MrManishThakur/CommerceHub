@@ -34,4 +34,4 @@ Mailpit inbox (Docker only): http://localhost:8025
 | `npm test` | All tests |
 | `npm run build` | Compile to `dist/` |
 
-Integration tests download and start MongoDB themselves. To use an existing replica set, set `TEST_MONGODB_URI`. They create and drop only databases named `test-<uuid>`.
+Integration tests use the Docker Compose database. To use another replica set, set `TEST_MONGODB_URI`. They create and drop only databases named `test-<uuid>`.
