@@ -30,6 +30,20 @@ Expected failures throw `AppError`. Anything else is logged and returned as a ge
 | MongoDB text index for search | Free and built in; matches whole words, not typos or parts of words |
 | A customer profile has the same ID as its user | One ID for tokens, profiles and orders |
 | Addresses embedded in the profile, at most 10 | Always read together; the limit is enforced in one atomic update |
+| Stock in its own collection | Stock changes often and products rarely, so they do not conflict |
+
+## Inventory
+
+- `available` can be sold now. `reserved` is held for orders that are not paid yet.
+- `changeStock` is the only function that changes stock. It checks and updates in one atomic operation, so stock cannot go negative.
+- Each change and its movement record are saved in one transaction, so the history always adds up to the current stock.
+
+| Event | Available | Reserved | Movement |
+|---|---|---|---|
+| Staff adjustment | ±n | | `adjustment` |
+| Checkout | −n | +n | `reservation` |
+| Cancelled, failed or expired | +n | −n | `release` |
+| Paid | | −n | `sale` |
 
 ## Customers and users
 
@@ -63,8 +77,8 @@ Clients must not send two refresh requests at once: the second would look like t
 | 1 | Project setup | Done |
 | 2 | Authentication and authorization | Done |
 | 3 | Products and categories | Done |
-| 4 | Customers | In review |
-| 5 | Inventory | |
+| 4 | Customers | Done |
+| 5 | Inventory | In review |
 | 6 | Cart | |
 | 7 | Orders | |
 | 8 | Payments | |

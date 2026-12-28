@@ -107,8 +107,9 @@ export async function deactivateProduct(id: string): Promise<ProductDocument | n
   );
 }
 
-export async function deleteInactiveProduct(id: string): Promise<boolean> {
-  return (await ProductModel.deleteOne({ _id: id, isActive: false })).deletedCount === 1;
+export async function deleteInactiveProduct(id: string, session: ClientSession): Promise<boolean> {
+  const result = await ProductModel.deleteOne({ _id: id, isActive: false }, { session });
+  return result.deletedCount === 1;
 }
 
 export async function hasActiveProducts(
