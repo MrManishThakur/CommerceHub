@@ -9,7 +9,7 @@ Routes → Middleware → Controllers → Services → Repositories → MongoDB
 
 ## Request flow
 
-Request ID and logging → Helmet → CORS → JSON parser → route → not-found → error handler
+Request ID and logging → Helmet → CORS → JSON parser → cookies → route → not-found → error handler
 
 Expected failures throw `AppError`. Anything else is logged and returned as a generic 500.
 
@@ -21,13 +21,29 @@ Expected failures throw `AppError`. Anything else is logged and returned as a ge
 | MongoDB replica set everywhere | Standalone MongoDB rejects transactions |
 | Separate unit and integration tests | Unit tests run on machines that cannot run MongoDB |
 | Babel for tests, `tsc` for type checks | `ts-jest` does not support TypeScript 7; SWC's native file is blocked by some Windows policies |
+| One `users` collection with roles | One login system to secure and test |
+| 15-minute JWT access tokens | No database call per request; a role change takes up to 15 minutes to apply |
+| One `sessions` document per login | Refresh rotation and revocation are single atomic updates |
+| Argon2id from `node:crypto` | No native package to install |
+| In-memory rate limits | Enough for one server until Phase 9 moves them to Redis |
+
+## Authentication
+
+1. Login creates a session and returns an access token, plus a refresh token in a cookie.
+2. Each refresh replaces the refresh token. Its lifetime is fixed at login.
+3. Using an old refresh token deletes the session, which ends that login everywhere.
+4. A password reset uses a one-time token and deletes all of the user's sessions in one transaction.
+
+Refresh and reset tokens are stored only as SHA-256 hashes.
+
+Clients must not send two refresh requests at once: the second would look like token theft.
 
 ## Phases
 
 | # | Phase | Status |
 |---|---|---|
-| 1 | Project setup | In review |
-| 2 | Authentication and authorization | |
+| 1 | Project setup | Done |
+| 2 | Authentication and authorization | In review |
 | 3 | Products and categories | |
 | 4 | Customers | |
 | 5 | Inventory | |

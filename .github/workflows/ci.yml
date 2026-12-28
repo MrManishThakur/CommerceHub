@@ -18,7 +18,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: docker compose up -d --wait mongo
+      - run: docker compose up -d --wait
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
@@ -37,11 +37,19 @@ jobs:
       - run: docker compose up -d --wait
       - run: npm ci
       - run: npm run build
-      - name: Start the API and check its health
+      - name: Seed an admin, start the API and log in
         env:
           NODE_ENV: production
           MONGODB_URI: mongodb://127.0.0.1:27017/commercehub?replicaSet=rs0
+          SMTP_URL: smtp://127.0.0.1:1025
+          ADMIN_EMAIL: admin@example.com
+          ADMIN_PASSWORD: ci-only-admin-password
         run: |
+          export JWT_SECRET=$(openssl rand -hex 32)
+          node dist/scripts/seed-admin.js
           npm start &
-          curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-all-errors \
-            http://localhost:5000/api/v1/health
+          api=http://localhost:5000/api/v1
+          curl --fail-with-body --silent --show-error --retry 20 --retry-delay 1 --retry-all-errors $api/health
+          curl --fail-with-body --silent --show-error --output /dev/null $api/auth/login --json \
+            "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\"}"
+          echo "Admin login succeeded"

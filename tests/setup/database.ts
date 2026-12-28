@@ -13,6 +13,8 @@ export async function connectTestDatabase(): Promise<void> {
     // connection. Remove this once NODE-7832 is fixed in the driver.
     runtimeAdapters: { os },
   });
+  // Unique indexes must exist before a test relies on them.
+  await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
 }
 
 export async function dropTestDatabase(): Promise<void> {

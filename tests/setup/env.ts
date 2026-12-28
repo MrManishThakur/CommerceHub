@@ -4,3 +4,5 @@ process.env.CORS_ORIGINS = 'http://localhost:3000';
 // Defaults to the Docker Compose database. Unit tests never connect.
 process.env.MONGODB_URI =
   process.env.TEST_MONGODB_URI ?? 'mongodb://127.0.0.1:27017/?replicaSet=rs0';
+process.env.JWT_SECRET = 'test-secret-that-is-at-least-32-characters';
+process.env.SMTP_URL = 'smtp://127.0.0.1:1025';

@@ -18,6 +18,14 @@ const envSchema = z.object({
         }),
       ),
     ),
+  // Anyone who knows this secret can create valid tokens for any user, including admins.
+  JWT_SECRET: z.string().min(32, 'Must have at least 32 characters'),
+  ACCESS_TOKEN_TTL_MINUTES: z.coerce.number().int().min(1).max(60).default(15),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(7),
+  SMTP_URL: z.string().regex(/^smtps?:\/\/.+/, 'Must be an smtp:// or smtps:// URL'),
+  EMAIL_FROM: z.string().min(1).default('CommerceHub <no-reply@commercehub.local>'),
+  /** Frontend address, used to build links in emails. */
+  APP_URL: z.url().default('http://localhost:3000'),
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
 });
 

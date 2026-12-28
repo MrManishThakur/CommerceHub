@@ -1,4 +1,4 @@
-import mongoose from 'mongoose';
+import mongoose, { type ClientSession } from 'mongoose';
 import { logger } from './logger';
 
 const PING_TIMEOUT_MS = 2_000;
@@ -13,6 +13,15 @@ export async function connectDatabase(uri: string): Promise<void> {
 
 export async function disconnectDatabase(): Promise<void> {
   await mongoose.disconnect();
+}
+
+/** Saves every write made with `session`, or none of them. The callback may run more than once. */
+export async function withTransaction(work: (session: ClientSession) => Promise<void>): Promise<void> {
+  await mongoose.connection.transaction(work);
+}
+
+export function isDuplicateKeyError(err: unknown): boolean {
+  return err instanceof mongoose.mongo.MongoServerError && err.code === 11000;
 }
 
 /** Sends a real command, because a cached connection state can be out of date. */
