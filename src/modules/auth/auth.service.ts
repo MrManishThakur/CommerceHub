@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { withTransaction } from '../../config/database';
+import { afterCommit, withTransaction } from '../../config/database';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
 import { sendEmail } from '../../config/mailer';
 import { enqueue } from '../../queues/queue';
+import { disconnectUser } from '../../sockets/realtime';
 import { AppError } from '../../utils/app-error';
 import { hashPassword, verifyPassword } from '../../utils/password';
 import { createRandomToken, hashToken, signAccessToken } from '../../utils/tokens';
@@ -169,5 +170,6 @@ export async function resetPassword(
       { action: 'user.password_reset', actorId: userId, targetId: userId, ip },
       session,
     );
+    afterCommit(session, () => disconnectUser(userId));
   });
 }

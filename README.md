@@ -2,7 +2,7 @@
 
 E-commerce management and order processing backend built with Node.js, Express 5, TypeScript, MongoDB and Redis.
 
-**Status:** Phase 11 of 15 (analytics and activity logs). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+**Status:** Phase 12 of 15 (real-time notifications). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Run locally
 
@@ -88,6 +88,26 @@ By default the API process also runs the jobs, which suits free hosting. To run 
 | Look for abandoned carts (24 hours without a change) | Every hour |
 | Sales report for yesterday, to admins and managers | 6:00 in India |
 
+## Live updates
+
+Connect with a [Socket.IO client](https://socket.io/docs/v4/client-api/) to the API's address and send an access token:
+
+```js
+const socket = io('http://localhost:5000', { auth: (send) => send({ token: getAccessToken() }) });
+socket.on('order:status', ({ orderNumber, status }) => { /* ... */ });
+```
+
+| Event | Data | Who receives it |
+|---|---|---|
+| `order:created` | `orderId`, `orderNumber`, `totalPaise` | Staff, managers, admins |
+| `order:status` | `orderId`, `orderNumber`, `status` | The order's customer, staff, managers, admins |
+| `stock:low` | `productId`, `available`, `lowStockThreshold` | Staff, managers, admins |
+
+- The server closes the connection when the token expires. Get a new token, then call `socket.connect()`.
+- Events are not repeated. After every `connect`, load the current data from the API.
+
+To watch events in a terminal, set `ACCESS_TOKEN` and run `npm run listen`.
+
 ## Try a test payment
 
 Payments use Razorpay's test mode, so no real money moves. The API refuses live keys.
@@ -110,6 +130,7 @@ Razorpay cannot send webhooks to localhost. Locally, the `verify` request confir
 | `npm run build` | Compile to `dist/` |
 | `npm run explain:products` | Compare product queries with and without indexes |
 | `npm run benchmark:cache` | Compare product requests with and without Redis (needs both) |
+| `npm run listen` | Print live events |
 | `npm run measure:idle` | Count the Redis commands of an idle worker (needs both) |
 
 Integration tests use the Docker Compose services. To use other servers, set `TEST_MONGODB_URI` and `TEST_REDIS_URL`. They create and delete only databases and keys that start with `test-<uuid>`.

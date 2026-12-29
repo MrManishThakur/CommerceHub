@@ -15,7 +15,7 @@ export function isStaff(user?: AuthUser): boolean {
 
 const ISSUER = 'commercehub';
 const ALGORITHM = 'HS256';
-const claimsSchema = z.object({ sub: z.string(), role: z.enum(ROLES) });
+const claimsSchema = z.object({ sub: z.string(), role: z.enum(ROLES), exp: z.number() });
 
 export function signAccessToken({ id, role }: AuthUser): string {
   return jwt.sign({ role }, env.JWT_SECRET, {
@@ -27,16 +27,22 @@ export function signAccessToken({ id, role }: AuthUser): string {
 }
 
 /** Returns null for any token that is expired, altered or not ours. */
-export function verifyAccessToken(token: string): AuthUser | null {
+export function readAccessToken(token: string): { user: AuthUser; expiresAt: Date } | null {
   try {
     // Fixing the algorithm stops a token from choosing its own, such as "none".
     const payload = jwt.verify(token, env.JWT_SECRET, { algorithms: [ALGORITHM], issuer: ISSUER });
     const claims = claimsSchema.safeParse(payload);
-    return claims.success ? { id: claims.data.sub, role: claims.data.role } : null;
+    if (!claims.success) return null;
+    const { sub: id, role, exp } = claims.data;
+    return { user: { id, role }, expiresAt: new Date(exp * 1000) };
   } catch (err) {
     if (err instanceof jwt.JsonWebTokenError) return null;
     throw err;
   }
+}
+
+export function verifyAccessToken(token: string): AuthUser | null {
+  return readAccessToken(token)?.user ?? null;
 }
 
 export function createRandomToken(): string {

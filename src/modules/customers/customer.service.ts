@@ -1,5 +1,6 @@
-import { withTransaction } from '../../config/database';
+import { afterCommit, withTransaction } from '../../config/database';
 import { logger } from '../../config/logger';
+import { disconnectUser } from '../../sockets/realtime';
 import { AppError } from '../../utils/app-error';
 import { createRandomToken } from '../../utils/tokens';
 import { removeIpAddresses } from '../activity-logs/activity.repository';
@@ -105,6 +106,7 @@ export async function deleteCustomer(id: string, actorId: string): Promise<void>
     await authRepository.deletePasswordReset(id, session);
     await removeIpAddresses(id, session);
     await recordActivity({ action: 'customer.deleted', actorId, targetId: id }, session);
+    afterCommit(session, () => disconnectUser(id));
   });
 }
 

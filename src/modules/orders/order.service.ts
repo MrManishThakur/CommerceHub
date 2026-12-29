@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { Types, type ClientSession } from 'mongoose';
-import { withTransaction } from '../../config/database';
+import { afterCommit, withTransaction } from '../../config/database';
 import { logger } from '../../config/logger';
+import { announceNewOrder, announceOrderStatus } from '../../sockets/realtime';
 import { AppError } from '../../utils/app-error';
 import { hashToken, isStaff, type AuthUser } from '../../utils/tokens';
 import { recordActivity } from '../activity-logs/activity.service';
@@ -184,6 +185,10 @@ export async function checkout(
       },
       session,
     );
+    const { orderNumber, totalPaise } = order;
+    afterCommit(session, () =>
+      announceNewOrder({ orderId: orderId.toString(), orderNumber, totalPaise }),
+    );
     return { order: toOrder(order, customer), isNew: true };
   });
 }
@@ -192,7 +197,7 @@ const STOCK_EFFECTS = { commit: commitStock, release: releaseStock, return: retu
 
 /**
  * The only function that changes an order's status. Moves the stock, promises the customer
- * an email and records the activity in the same transaction.
+ * an email and records the activity in the same transaction. Live clients hear afterwards.
  */
 async function changeStatus(
   order: OrderDocument,
@@ -231,6 +236,13 @@ async function changeStatus(
       details: { orderNumber: order.orderNumber, from: order.status, to: status },
     },
     session,
+  );
+  afterCommit(session, () =>
+    announceOrderStatus(order.customerId.toString(), {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      status,
+    }),
   );
   return updated;
 }

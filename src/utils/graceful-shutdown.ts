@@ -4,6 +4,8 @@ import type { Logger } from 'pino';
 interface ShutdownOptions {
   /** Left out by the worker, which has no HTTP server. */
   server?: Server;
+  /** Ends connections that would otherwise stay open and keep the server from closing. */
+  closeConnections?: () => void;
   closeResources: () => Promise<void>;
   timeoutMs: number;
   logger: Pick<Logger, 'info' | 'error'>;
@@ -15,7 +17,7 @@ interface ShutdownOptions {
  * The order matters: closing the database first would break requests still in progress.
  */
 export function createShutdown(options: ShutdownOptions) {
-  const { server, closeResources, timeoutMs, logger, exit = process.exit } = options;
+  const { server, closeConnections, closeResources, timeoutMs, logger, exit = process.exit } = options;
   let started = false;
 
   return async (reason: string, exitCode = 0): Promise<void> => {
@@ -32,6 +34,7 @@ export function createShutdown(options: ShutdownOptions) {
       if (server?.listening) {
         await new Promise<void>((resolve, reject) => {
           server.close((err) => (err ? reject(err) : resolve()));
+          closeConnections?.();
         });
       }
       await closeResources();

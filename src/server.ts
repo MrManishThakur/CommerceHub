@@ -8,12 +8,15 @@ import { connectRedis, disconnectRedis } from './config/redis';
 import { startScheduler, stopScheduler } from './jobs/scheduler';
 import { startWorker, stopWorker } from './jobs/worker';
 import { closeQueue, connectQueue } from './queues/queue';
+import { startRealtime, stopRealtime } from './sockets/realtime';
 import { createShutdown } from './utils/graceful-shutdown';
 
 const server = createServer(createApp());
+startRealtime(server);
 
 const shutdown = createShutdown({
   server,
+  closeConnections: stopRealtime,
   closeResources: async () => {
     // Running jobs still need the database.
     await Promise.all([stopScheduler(), stopWorker()]);

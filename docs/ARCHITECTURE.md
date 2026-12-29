@@ -43,6 +43,7 @@ Expected failures throw `AppError`. Anything else is logged and returned as a ge
 | Reports are calculated from orders on request | Running totals would be faster, but could drift from the real orders |
 | Orders store `paidAt` | Reports find paid orders with one small index |
 | Activity is saved in the same transaction as the change | The log cannot miss a change, or show one that was rolled back |
+| Live events are sent after the commit, without an outbox | They only save a page refresh, so losing one is acceptable |
 | Jobs contain only IDs | They act on current data, and Redis holds no tokens or addresses |
 
 ## Background jobs
@@ -72,6 +73,16 @@ MongoDB remembers the work and Redis only delivers it. If Redis is lost, the sch
 ### Why the scheduler is a plain timer
 
 Upstash's free plan allows 500,000 commands a month and counts each command inside a Lua script. BullMQ polls every 10 seconds while a scheduled job is waiting, so its own scheduler would use the plan up by itself. Our timer looks for work in MongoDB and uses Redis only when there is something to send. `npm run measure:idle` shows the current cost.
+
+## Live updates
+
+`src/sockets/realtime.ts` sends events through Socket.IO, on the same port as the API.
+
+- **Login:** the access token is checked once, when connecting, together with the account in the database. The connection closes when the token expires, and at once when the account is disabled, deleted, or gets a new role or password.
+- **Rooms:** the server puts each connection in `user:<id>`, and in `staff` if the account is not a customer. Clients cannot choose a room, and nothing listens to what they send.
+- **After the commit:** services use `afterCommit`, so a rolled-back change is never announced and a retried transaction is announced once.
+- **Not guaranteed:** an event is lost when a client is offline or the server stops. Emails use the outbox and are not lost.
+- **One API server:** each server knows only its own connections. Several servers would need Socket.IO's Redis adapter. For the same reason, orders expired by the separate worker are not announced.
 
 ## Analytics
 
@@ -216,8 +227,8 @@ Clients must not send two refresh requests at once: the second would look like t
 | 8 | Payments | Done |
 | 9 | Redis | Done |
 | 10 | Background jobs | Done |
-| 11 | Analytics and activity logs | In review |
-| 12 | Real-time notifications | |
+| 11 | Analytics and activity logs | Done |
+| 12 | Real-time notifications | In review |
 | 13 | API docs and security review | |
 | 14 | Deployment | |
 | 15 | Portfolio and interview preparation | |

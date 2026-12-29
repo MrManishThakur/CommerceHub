@@ -1,4 +1,5 @@
-import { isDuplicateKeyError, withTransaction } from '../../config/database';
+import { afterCommit, isDuplicateKeyError, withTransaction } from '../../config/database';
+import { disconnectUser } from '../../sockets/realtime';
 import { AppError } from '../../utils/app-error';
 import { hashPassword } from '../../utils/password';
 import { describeChanges, recordActivity } from '../activity-logs/activity.service';
@@ -105,6 +106,7 @@ export async function updateUser(
     const details = describeChanges(toUserDetails(user), after, { show: ['role', 'isActive'] });
     if (details) {
       await recordActivity({ action: 'user.updated', actorId, targetId: id, details }, session);
+      afterCommit(session, () => disconnectUser(id)); // an active user reconnects with the new role
     }
     return after;
   });

@@ -73,6 +73,9 @@ jobs:
           curl --fail-with-body --silent --show-error --output /dev/null $api/auth/login --json \
             "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\"}"
           echo "Admin login succeeded"
+          curl --fail-with-body --silent --show-error "http://localhost:5000/socket.io/?EIO=4&transport=polling" \
+            | grep --quiet '"sid"'
+          echo "Socket.IO answered"
       - name: Start the separate worker and stop it cleanly
         env:
           NODE_ENV: production
