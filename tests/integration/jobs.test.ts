@@ -163,11 +163,16 @@ describe('order emails', () => {
     await dispatchNotifications();
     expect(await notificationStatuses()).toEqual(['pending']);
 
+    // The scheduler may send a sales report at the same moment, so look only for this customer.
+    await planSalesReport(new Date('2026-03-11T09:00:00Z'));
+    const toAsha = () => sendEmailMock.mock.calls.filter(([{ to }]) => to === 'asha@example.com');
+
     queue = connectQueue({ url, prefix, retryDelayMs: 50 });
     await queue.getBackend().client;
     start();
     startScheduler();
-    await until(() => sendEmailMock.mock.calls.length === 1);
+    await until(async () => !(await notificationStatuses()).includes('pending'));
+    expect(toAsha()).toHaveLength(1);
   });
 
   it('skips an email whose customer was deleted', async () => {
