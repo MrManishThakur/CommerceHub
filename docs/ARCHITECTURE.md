@@ -46,25 +46,29 @@ Expected failures throw `AppError`. Anything else is logged and returned as a ge
 
 ```text
 change + promised email  ->  MongoDB (one transaction)
-                                 |  half a second later, or the sweep
+                                 |  half a second later, or the scheduler
                                  v
                               BullMQ  ->  worker  ->  mail server
 ```
 
-MongoDB remembers the work and Redis only delivers it. If Redis is lost, the sweep finds unsent emails, unsent refunds and expired orders again.
+MongoDB remembers the work and Redis only delivers it. If Redis is lost, the scheduler finds unsent emails, unsent refunds and expired orders again.
 
 | Job | Why running it twice is safe |
 |---|---|
 | `send-notification` | One worker claims the email in MongoDB; a sent email cannot be claimed |
 | `send-refund` | Razorpay's idempotency key |
 | `send-password-reset` | Sends a new link; the earlier link stops working |
-| `sweep`: expire orders | The status changes only while it is still pending |
-| `cart-reminders`, `sales-report` | The notification ID describes the event, so it is created once |
+| Scheduler: expire orders | The status changes only while it is still pending |
+| Scheduler: cart reminders, sales report | The notification ID describes the event, so it is created once |
 
 - **Retries:** 5 attempts, waiting 30 s, 1, 2 and 4 minutes. Refunds get 8, about an hour, and start again every hour.
 - **Failed jobs:** logged as errors and kept in Redis for 7 days. A failed email is marked `failed` and not tried again.
 - **Limit:** if the process dies between sending an email and saving that, the email is sent again. No system can fully prevent this, because the mail server is not part of our transaction.
 - **Expiry:** unpaid orders are closed 5 minutes after their 30 minutes end, so a last-moment payment can still arrive.
+
+### Why the scheduler is a plain timer
+
+Upstash's free plan allows 500,000 commands a month and counts each command inside a Lua script. BullMQ polls every 10 seconds while a scheduled job is waiting, so its own scheduler would use the plan up by itself. Our timer looks for work in MongoDB and uses Redis only when there is something to send. `npm run measure:idle` shows the current cost.
 
 ## Redis
 
@@ -124,7 +128,7 @@ Checkout, in one transaction:
 
 - Only a verified payment can confirm an order. There is no route for it.
 - Customers can cancel until processing starts. Managers and admins can cancel until shipping.
-- A reservation expires after 30 minutes. The sweep job then releases it.
+- A reservation expires after 30 minutes. The scheduler then releases it.
 
 ## Cart
 

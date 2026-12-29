@@ -5,7 +5,7 @@ import type { Queue } from 'bullmq';
 import { Types } from 'mongoose';
 import { withTransaction } from '../../src/config/database';
 import { sendEmail } from '../../src/config/mailer';
-import { processJob } from '../../src/jobs/processor';
+import { planSalesReport, startScheduler, stopScheduler } from '../../src/jobs/scheduler';
 import { startWorker, stopWorker } from '../../src/jobs/worker';
 import { requestPasswordReset } from '../../src/modules/auth/auth.service';
 import { PasswordResetModel } from '../../src/modules/auth/password-reset.model';
@@ -75,12 +75,12 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   jest.restoreAllMocks();
-  await stopWorker();
+  await Promise.all([stopScheduler(), stopWorker()]);
   await queue.obliterate({ force: true }).catch(() => undefined);
   await closeQueue();
 });
 
-const start = () => startWorker(queue, { url, prefix });
+const start = () => startWorker({ url, prefix });
 
 /** Waits until `check` is true, because the worker runs in the background. */
 async function until(check: () => Promise<boolean> | boolean): Promise<void> {
@@ -166,7 +166,7 @@ describe('order emails', () => {
     queue = connectQueue({ url, prefix, retryDelayMs: 50 });
     await queue.getBackend().client;
     start();
-    await processJob('sweep', {});
+    startScheduler();
     await until(() => sendEmailMock.mock.calls.length === 1);
   });
 
@@ -199,11 +199,8 @@ describe('retries and duplicates', () => {
     expect(await queue.getFailedCount()).toBe(1);
 
     await dispatchNotifications(); // must not start over
-    expect(await queue.getJobCountByTypes('waiting', 'active', 'delayed', 'prioritized')).toBe(
-      await scheduledCount(),
-    );
+    expect(await queue.getJobCountByTypes('waiting', 'active', 'delayed')).toBe(0);
   });
-  const scheduledCount = async () => (await queue.getJobSchedulers()).length;
 
   it('sends one email when the same job runs 5 times at once, and again later', async () => {
     await confirm(await addOrder('pending'));
@@ -224,15 +221,17 @@ describe('retries and duplicates', () => {
     expect(sendEmailMock).toHaveBeenCalledTimes(1);
   });
 
-  it('creates each schedule once, however many workers start', async () => {
-    start();
-    const count = async () => (await queue.getJobSchedulers()).length;
-    await until(async () => (await count()) === 3);
-    await stopWorker();
-    start();
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(await count()).toBe(3);
-  });
+});
+
+it('closes expired orders without any Redis', async () => {
+  await closeQueue();
+  const orderId = await addOrder('pending', { reservationExpiresAt: new Date(0) });
+  startScheduler();
+  await until(
+    async () => (await OrderModel.findById(orderId).lean())?.status === 'payment_failed',
+  );
+  expect(await stock()).toEqual({ available: 12, reserved: 0 });
+  queue = connectQueue({ url, prefix }); // for the cleanup
 });
 
 describe('expired orders', () => {
@@ -240,7 +239,7 @@ describe('expired orders', () => {
     reservationExpiresAt: new Date(Date.now() - minutes * MINUTE),
   });
 
-  it('releases the stock once, even when two sweeps run together', async () => {
+  it('releases the stock once, even when two servers look at the same moment', async () => {
     const orderId = await addOrder('pending', expiredAt(6));
     await Promise.all([expireOrders(), expireOrders()]);
     await expireOrders();
@@ -302,10 +301,11 @@ it('starts working when Redis appears after the API started', async () => {
   await new Promise((resolve) => proxy.close(resolve));
 
   queue = connectQueue({ url: `redis://127.0.0.1:${port}`, prefix });
-  expect(await enqueue('sweep', {})).toBe(false);
+  const job = { orderId: ASHA };
+  expect(await enqueue('send-refund', job)).toBe(false);
   proxy.listen(port, '127.0.0.1');
   await queue.getBackend().client;
-  expect(await enqueue('sweep', {})).toBe(true);
+  expect(await enqueue('send-refund', job)).toBe(true);
   await queue.obliterate({ force: true });
   await closeQueue();
   proxy.close();
@@ -341,11 +341,11 @@ describe('refunds', () => {
     expect(keys).toEqual([`refund-${orderId}-1`, `refund-${orderId}-1`]);
   });
 
-  it('is found by the sweep when it was never queued', async () => {
+  it('is found by the scheduler when it was never queued', async () => {
     jest.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(refund));
     const orderId = await addRefund();
     start();
-    await processJob('sweep', {});
+    startScheduler();
     await until(async () => (await PaymentModel.findById(orderId).lean())?.status === 'refunded');
   });
 });
@@ -444,10 +444,15 @@ describe('daily sales report', () => {
     );
   });
 
-  it('is created once a day', async () => {
-    await processJob('sales-report', {});
-    await processJob('sales-report', {});
-    expect(await NotificationModel.countDocuments({ kind: 'sales-report' })).toBe(1);
+  it('is planned once a day, from 6:00 in India', async () => {
+    await planSalesReport(new Date('2026-03-11T00:29:00Z')); // 5:59
+    expect(await NotificationModel.countDocuments()).toBe(0);
+    await Promise.all([
+      planSalesReport(new Date('2026-03-11T00:30:00Z')),
+      planSalesReport(new Date('2026-03-11T09:00:00Z')),
+    ]);
+    const planned = await NotificationModel.find().lean();
+    expect(planned.map(({ refId }) => refId)).toEqual(['2026-03-10']);
   });
 });
 

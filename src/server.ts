@@ -5,6 +5,7 @@ import { connectDatabase, disconnectDatabase } from './config/database';
 import { env } from './config/env';
 import { logger } from './config/logger';
 import { connectRedis, disconnectRedis } from './config/redis';
+import { startScheduler, stopScheduler } from './jobs/scheduler';
 import { startWorker, stopWorker } from './jobs/worker';
 import { closeQueue, connectQueue } from './queues/queue';
 import { createShutdown } from './utils/graceful-shutdown';
@@ -14,7 +15,8 @@ const server = createServer(createApp());
 const shutdown = createShutdown({
   server,
   closeResources: async () => {
-    await stopWorker(); // running jobs still need the database
+    // Running jobs still need the database.
+    await Promise.all([stopScheduler(), stopWorker()]);
     await closeQueue();
     await Promise.all([disconnectDatabase(), disconnectRedis()]);
   },
@@ -38,11 +40,12 @@ async function start(): Promise<void> {
   await connectDatabase(env.MONGODB_URI);
   if (env.REDIS_URL) {
     await connectRedis(env.REDIS_URL);
-    const queue = connectQueue({ url: env.REDIS_URL });
-    if (env.RUN_WORKER) startWorker(queue, { url: env.REDIS_URL });
+    connectQueue({ url: env.REDIS_URL });
+    if (env.RUN_WORKER) startWorker({ url: env.REDIS_URL });
   } else {
-    logger.warn('REDIS_URL is not set: caching and background jobs are off');
+    logger.warn('REDIS_URL is not set: no caching, and order emails are not sent');
   }
+  if (env.RUN_WORKER) startScheduler(); // also closes expired orders without Redis
   server.listen(env.PORT);
   await once(server, 'listening'); // rejects if the port is already in use
   logger.info({ port: env.PORT }, 'API listening');

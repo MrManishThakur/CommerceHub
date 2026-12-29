@@ -19,7 +19,7 @@ Before the first start, set these in `.env`:
 - `JWT_SECRET`: generate one with the command shown in the file.
 - `ADMIN_EMAIL` and `ADMIN_PASSWORD` (at least 12 characters), then run `npm run seed:admin`.
 
-Without Docker, skip the `docker compose` line and set `MONGODB_URI` in `.env` to your Atlas connection string. Redis is optional: leave `REDIS_URL` empty to run without it. Emails about orders, stock, carts and sales then wait, and expired orders are not closed, because background jobs need Redis.
+Without Docker, skip the `docker compose` line and set `MONGODB_URI` in `.env` to your Atlas connection string. Redis is optional: leave `REDIS_URL` empty to run without it. Emails about orders, stock, carts and sales are then not sent.
 
 | Endpoint | Purpose |
 |---|---|

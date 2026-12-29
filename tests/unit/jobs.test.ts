@@ -4,6 +4,7 @@ import {
   formatIndiaDate,
   getIndiaDate,
   getIndiaDayRange,
+  getIndiaHour,
   getPreviousIndiaDate,
 } from '../../src/utils/india-time';
 import { formatRupees } from '../../src/utils/money';
@@ -12,6 +13,11 @@ describe('Indian dates', () => {
   it('changes day at 18:30 UTC', () => {
     expect(getIndiaDate(new Date('2026-01-31T18:29:59.999Z'))).toBe('2026-01-31');
     expect(getIndiaDate(new Date('2026-01-31T18:30:00Z'))).toBe('2026-02-01');
+  });
+
+  it('knows the hour in India', () => {
+    expect(getIndiaHour(new Date('2026-01-31T00:29:59Z'))).toBe(5);
+    expect(getIndiaHour(new Date('2026-01-31T00:30:00Z'))).toBe(6);
   });
 
   it('finds yesterday across a year', () => {

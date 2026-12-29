@@ -29,7 +29,7 @@ let timer: NodeJS.Timeout | undefined;
 
 /**
  * Looks in the outbox shortly after an event, when its transaction has normally finished.
- * This only makes emails fast. If it is too early or the process stops, the sweep job
+ * This only makes emails fast. If it is too early or the process stops, the scheduler
  * finds them later.
  */
 function wakeOutbox(): void {
@@ -37,7 +37,7 @@ function wakeOutbox(): void {
   timer = setTimeout(() => {
     timer = undefined;
     dispatchNotifications().catch((err: unknown) => {
-      logger.warn({ err }, 'Outbox not dispatched, the next sweep will retry');
+      logger.warn({ err }, 'Outbox not dispatched, the scheduler will retry');
     });
   }, WAKE_DELAY_MS).unref();
 }

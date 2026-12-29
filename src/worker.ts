@@ -2,6 +2,7 @@ import { connectDatabase, disconnectDatabase } from './config/database';
 import { env } from './config/env';
 import { logger } from './config/logger';
 import { connectRedis, disconnectRedis } from './config/redis';
+import { startScheduler, stopScheduler } from './jobs/scheduler';
 import { startWorker, stopWorker } from './jobs/worker';
 import { closeQueue, connectQueue } from './queues/queue';
 import { createShutdown } from './utils/graceful-shutdown';
@@ -9,7 +10,7 @@ import { createShutdown } from './utils/graceful-shutdown';
 /** Runs background jobs without the API. Use it with RUN_WORKER=false on the API servers. */
 const shutdown = createShutdown({
   closeResources: async () => {
-    await stopWorker();
+    await Promise.all([stopScheduler(), stopWorker()]);
     await closeQueue();
     await Promise.all([disconnectDatabase(), disconnectRedis()]);
   },
@@ -33,7 +34,9 @@ async function start(): Promise<void> {
   if (!url) throw new Error('The worker needs REDIS_URL');
   await connectDatabase(env.MONGODB_URI);
   await connectRedis(url); // jobs also clear the product cache
-  startWorker(connectQueue({ url }), { url });
+  connectQueue({ url });
+  startWorker({ url });
+  startScheduler();
   logger.info('Worker started');
 }
 

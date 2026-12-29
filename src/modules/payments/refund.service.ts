@@ -27,21 +27,25 @@ async function queueRefund(orderId: string): Promise<boolean> {
   return enqueue('send-refund', { orderId }, { jobId: `refund-${orderId}-${hour}`, attempts: 8 });
 }
 
-/** For the sweep job: refunds that were saved but never reached Razorpay. */
-export async function queueStuckRefunds(): Promise<void> {
-  for (const orderId of await paymentRepository.findUnsentRefunds()) {
-    if (!(await queueRefund(orderId))) return;
+/** Uses the queue, or sends directly when there is none. Never throws. */
+async function queueOrSendRefund(orderId: string): Promise<void> {
+  try {
+    if (!(await queueRefund(orderId))) await sendRefund(orderId);
+  } catch (err) {
+    logger.error({ err, orderId }, 'Refund not sent, it stays pending');
   }
 }
 
 /** Not awaited by callers, because a slow provider must not delay them. */
 export function startRefund(orderId: string): void {
-  const start = async () => {
-    if (!(await queueRefund(orderId))) await sendRefund(orderId);
-  };
-  start().catch((err: unknown) => {
-    logger.error({ err, orderId }, 'Refund not sent, it stays pending');
-  });
+  void queueOrSendRefund(orderId);
+}
+
+/** For the scheduler: refunds that were saved but never reached Razorpay. */
+export async function startStuckRefunds(): Promise<void> {
+  for (const orderId of await paymentRepository.findUnsentRefunds()) {
+    await queueOrSendRefund(orderId);
+  }
 }
 
 /** For managers, when a refund failed or could not be sent. */

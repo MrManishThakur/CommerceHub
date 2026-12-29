@@ -1,32 +1,19 @@
-import { UnrecoverableError, Worker, type Queue } from 'bullmq';
+import { UnrecoverableError, Worker } from 'bullmq';
 import { logger } from '../config/logger';
 import { finishNotification } from '../modules/notifications/outbox';
 import { QUEUE_NAME, type Jobs } from '../queues/queue';
-import { INDIA_TIME_ZONE } from '../utils/india-time';
 import { processJob } from './processor';
-
-const MINUTE_MS = 60_000;
 
 let worker: Worker | null = null;
 
-/** Several servers may call this: a schedule with the same ID exists only once. */
-async function saveSchedules(queue: Queue): Promise<void> {
-  // The next run is the retry, so failed scheduled jobs are not repeated early.
-  const opts = { attempts: 1 };
-  await queue.upsertJobScheduler('sweep', { every: 5 * MINUTE_MS }, { name: 'sweep', opts });
-  await queue.upsertJobScheduler(
-    'cart-reminders',
-    { every: 60 * MINUTE_MS },
-    { name: 'cart-reminders', opts },
-  );
-  await queue.upsertJobScheduler(
-    'sales-report',
-    { pattern: '0 6 * * *', tz: INDIA_TIME_ZONE },
-    { name: 'sales-report', opts: { attempts: 5 } },
-  );
+export interface WorkerConfig {
+  url: string;
+  prefix?: string;
+  /** Only for measuring: polls this many times faster. */
+  speedUp?: number;
 }
 
-export function startWorker(queue: Queue, { url, prefix = 'bull' }: { url: string; prefix?: string }): Worker {
+export function startWorker({ url, prefix = 'bull', speedUp = 1 }: WorkerConfig): Worker {
   worker = new Worker(QUEUE_NAME, (job) => processJob(job.name, job.data), {
     prefix,
     // Unlike the queue, a worker should wait for Redis to come back.
@@ -34,8 +21,8 @@ export function startWorker(queue: Queue, { url, prefix = 'bull' }: { url: strin
     concurrency: 5,
     // Free Redis plans count commands, and an idle worker polls. New jobs still start at
     // once, because Redis wakes the worker. After a crash, unfinished jobs wait 5 minutes.
-    drainDelay: 60,
-    stalledInterval: 5 * MINUTE_MS,
+    drainDelay: 120 / speedUp, // seconds
+    stalledInterval: (5 * 60_000) / speedUp,
   });
 
   worker.on('completed', (job) => logger.debug({ job: job.name, id: job.id }, 'Job completed'));
@@ -57,7 +44,6 @@ export function startWorker(queue: Queue, { url, prefix = 'bull' }: { url: strin
   });
   worker.on('ready', () => {
     reported = false;
-    saveSchedules(queue).catch((err: unknown) => logger.error({ err }, 'Schedules not saved'));
   });
   return worker;
 }

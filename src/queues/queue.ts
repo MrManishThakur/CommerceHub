@@ -11,10 +11,6 @@ export interface Jobs {
   'send-notification': { id: string };
   'send-password-reset': { userId: string };
   'send-refund': { orderId: string };
-  /** Scheduled: finds unfinished work in MongoDB. */
-  sweep: object;
-  'cart-reminders': object;
-  'sales-report': object;
 }
 export type JobName = keyof Jobs;
 

@@ -10,9 +10,9 @@ import { closeQueue, connectQueue, enqueue } from '../src/queues/queue';
  * Counts the Redis commands of a worker that has nothing to do, to compare with the limits
  * of free Redis plans. Run it against a Redis that nothing else is using.
  */
-const IDLE_SECONDS = 65; // one full polling cycle
-/** One sweep every 5 minutes, and one cart check every hour, which costs about the same. */
-const SCHEDULED_JOBS_PER_MONTH = 30 * 24 * (60 / 5 + 1);
+const MEASURE_SECONDS = 60;
+const SPEED_UP = 10; // so these 60 seconds show 10 minutes of normal polling
+const MONTH_SECONDS = 30 * 24 * 3600;
 const FREE_LIMIT = 500_000; // Upstash free plan, checked December 2026
 /** Upstash does not count these. Docker's health check also sends PING. */
 const FREE_COMMANDS = ['auth', 'hello', 'select', 'command', 'config', 'info', 'ping', 'quit'];
@@ -23,13 +23,10 @@ async function main(): Promise<void> {
   await connectDatabase(env.MONGODB_URI);
   const prefix = `measure-${randomUUID()}`;
   const queue = connectQueue({ url, prefix });
-  startWorker(queue, { url, prefix });
-  await sleep(4_000); // connect and save schedules
-  // A scheduled job during the idle time would be counted as idling, so add one by hand below.
-  for (const { key } of await queue.getJobSchedulers()) await queue.removeJobScheduler(key);
-  await sleep(1_000);
+  startWorker({ url, prefix, speedUp: SPEED_UP });
+  await sleep(4_000); // connect
 
-  // Commands inside a Lua script may or may not be billed, so count them separately.
+  // Upstash also bills every command inside a Lua script.
   const names = new Set<string>();
   const count = { sent: 0, insideScripts: 0 };
   const redis = new Redis(url);
@@ -48,20 +45,23 @@ async function main(): Promise<void> {
   };
 
   try {
-    await sleep(IDLE_SECONDS * 1000);
+    await sleep(MEASURE_SECONDS * 1000);
     const idle = take();
-    await enqueue('sweep', {}, { attempts: 1 });
-    await sleep(3_000);
-    const sweep = take();
+    // This notification does not exist, so only the cost of the job itself is counted.
+    await enqueue('send-notification', { id: 'none' }, { jobId: 'measure' });
+    await sleep(2_000);
+    const job = take();
 
-    const perMonth = (key: keyof typeof count) =>
-      Math.round(idle[key] * ((30 * 24 * 3600) / IDLE_SECONDS) + sweep[key] * SCHEDULED_JOBS_PER_MONTH);
-    const sent = perMonth('sent');
-    const all = sent + perMonth('insideScripts');
-    console.log(`Idle for ${IDLE_SECONDS} s:`, idle, 'One sweep:', sweep);
+    const idlePerMonth = Math.round(
+      ((idle.sent + idle.insideScripts) * MONTH_SECONDS) / (MEASURE_SECONDS * SPEED_UP),
+    );
+    const perJob = job.sent + job.insideScripts;
+    console.log('Idle:', idle, 'One job:', job);
     console.log('Commands seen:', [...names].join(', '));
-    console.log(`Per month, sent by the worker: ${sent} (${Math.round((sent / FREE_LIMIT) * 100)}%)`);
-    console.log(`Per month, with script contents: ${all} (${Math.round((all / FREE_LIMIT) * 100)}%)`);
+    console.log(
+      `Idle per month: ${idlePerMonth} (${Math.round((idlePerMonth / FREE_LIMIT) * 100)}% of the free plan)`,
+    );
+    console.log(`One job: ${perJob}. Room for ${Math.floor((FREE_LIMIT - idlePerMonth) / perJob)} jobs`);
   } finally {
     monitor.disconnect();
     await stopWorker();

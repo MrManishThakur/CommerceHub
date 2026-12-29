@@ -216,7 +216,7 @@ async function changeStatus(
   return updated;
 }
 
-/** For the sweep job: closes unpaid orders whose time is up and releases their stock. */
+/** For the scheduler: closes unpaid orders whose time is up and releases their stock. */
 export async function expireOrders(now = new Date()): Promise<void> {
   const before = new Date(now.getTime() - PAYMENT_GRACE_MINUTES * 60_000);
   const errors: unknown[] = [];
