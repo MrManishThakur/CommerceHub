@@ -203,7 +203,7 @@ describe('staff accounts', () => {
   const createAs = (role: 'admin' | 'manager' | 'staff' | 'customer', body: object) =>
     request(app)
       .post('/api/v1/users')
-      .set('Authorization', `Bearer ${signAccessToken({ id: '1', role })}`)
+      .set('Authorization', `Bearer ${signAccessToken({ id: 'a'.repeat(24), role })}`)
       .send(body);
 
   it('lets an admin create staff', async () => {
