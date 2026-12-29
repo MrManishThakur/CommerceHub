@@ -1,6 +1,7 @@
 import type { ClientSession } from 'mongoose';
 import { withTransaction } from '../../config/database';
 import { AppError } from '../../utils/app-error';
+import { addNotification } from '../notifications/outbox';
 import { findAvailableStock } from '../inventory/inventory.repository';
 import { findProductById, findProductsByIds } from '../products/product.repository';
 import * as cartRepository from './cart.repository';
@@ -79,4 +80,22 @@ export async function removeItem(customerId: string, productId: string): Promise
 export async function clearCart(customerId: string): Promise<CartView> {
   await cartRepository.deleteCart(customerId);
   return getCart(customerId);
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/** One reminder per idle cart. Changing the cart starts the 24 hours again. */
+export async function remindAbandonedCarts(now = Date.now()): Promise<void> {
+  // Two days, so a worker that was off for a while still catches up.
+  const carts = await cartRepository.findIdleCarts(
+    new Date(now - 72 * HOUR_MS),
+    new Date(now - 24 * HOUR_MS),
+  );
+  for (const { customerId, updatedAt } of carts) {
+    await addNotification({
+      kind: 'cart-reminder',
+      refId: customerId,
+      once: String(updatedAt.getTime()),
+    });
+  }
 }

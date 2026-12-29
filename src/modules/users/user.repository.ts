@@ -64,6 +64,11 @@ export async function findUserById(
   return UserModel.findById(id).session(session);
 }
 
+export async function findActiveEmailsByRole(roles: Role[]): Promise<string[]> {
+  const users = await UserModel.find({ role: { $in: roles }, isActive: true }).select('email').lean();
+  return users.map(({ email }) => email);
+}
+
 export async function findCustomerUser(id: string): Promise<UserDocument | null> {
   return UserModel.findOne({ _id: id, role: 'customer' });
 }

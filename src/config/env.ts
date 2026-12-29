@@ -10,8 +10,11 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(5000),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   MONGODB_URI: z.string().regex(/^mongodb(\+srv)?:\/\/.+/, 'Must be a MongoDB connection string'),
-  // Without it the API still runs: no caching, and rate limits are counted per server.
+  // Without it the API still runs: no caching or background jobs, and rate
+  // limits are counted per server.
   REDIS_URL: optionalSecret(z.string().regex(/^rediss?:\/\/.+/, 'Must be a Redis URL')),
+  /** Run background jobs inside the API process. Turn off when src/worker.ts runs separately. */
+  RUN_WORKER: z.stringbool().default(true),
   CORS_ORIGINS: z
     .string()
     .default('')

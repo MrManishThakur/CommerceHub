@@ -21,5 +21,7 @@ const cartSchema = new Schema(
   { timestamps: true },
 );
 
+cartSchema.index({ updatedAt: 1 });
+
 export type CartDocument = HydratedDocument<InferSchemaType<typeof cartSchema>>;
 export const CartModel = model('Cart', cartSchema);

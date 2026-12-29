@@ -59,8 +59,7 @@ export const me: RequestHandler = async (req, res) => {
 export const forgotPassword: RequestHandler = (req, res) => {
   const { email } = forgotPasswordSchema.parse(req.body);
   // Not awaited: waiting only when the account exists would reveal it through response time.
-  // An email in progress is lost if the process stops. Phase 10 moves this to a queue.
-  authService.sendPasswordReset(email).catch((err: unknown) => {
+  authService.requestPasswordReset(email).catch((err: unknown) => {
     logger.error({ err }, 'Could not send password reset email');
   });
   sendSuccess(res, null, { message: 'If that email is registered, a reset link has been sent' });

@@ -63,5 +63,8 @@ orderSchema.index({ customerId: 1, createdAt: -1, _id: -1 });
 orderSchema.index({ status: 1, createdAt: -1, _id: -1 });
 orderSchema.index({ createdAt: -1, _id: -1 });
 
+// Only unpaid orders are in this index, so it stays small.
+orderSchema.index({ reservationExpiresAt: 1 }, { partialFilterExpression: { status: 'pending' } });
+
 export type OrderDocument = HydratedDocument<InferSchemaType<typeof orderSchema>>;
 export const OrderModel = model('Order', orderSchema);

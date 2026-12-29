@@ -46,6 +46,14 @@ jobs:
       - run: docker compose up -d --wait
       - run: npm ci
       - run: npm run build
+      - run: npm run measure:idle
+        env:
+          NODE_ENV: production
+          LOG_LEVEL: warn
+          MONGODB_URI: mongodb://127.0.0.1:27017/measure?replicaSet=rs0
+          REDIS_URL: redis://127.0.0.1:6379
+          SMTP_URL: smtp://127.0.0.1:1025
+          JWT_SECRET: measurement-only-secret-that-signs-nothing
       - name: Seed an admin, start the API and log in
         env:
           NODE_ENV: production
@@ -64,3 +72,18 @@ jobs:
           curl --fail-with-body --silent --show-error --output /dev/null $api/auth/login --json \
             "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\"}"
           echo "Admin login succeeded"
+      - name: Start the separate worker and stop it cleanly
+        env:
+          NODE_ENV: production
+          MONGODB_URI: mongodb://127.0.0.1:27017/commercehub?replicaSet=rs0
+          REDIS_URL: redis://127.0.0.1:6379
+          SMTP_URL: smtp://127.0.0.1:1025
+        run: |
+          export JWT_SECRET=$(openssl rand -hex 32)
+          node dist/worker.js > worker.log &
+          sleep 4
+          kill -TERM $!
+          wait $! || { cat worker.log; exit 1; }
+          cat worker.log
+          grep --quiet 'Worker started' worker.log
+          grep --quiet 'Shutdown complete' worker.log

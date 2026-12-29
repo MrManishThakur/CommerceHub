@@ -56,6 +56,16 @@ export async function recordFailedAttempt(
   );
 }
 
+/** Order IDs of refunds that Razorpay has not accepted yet, oldest first. */
+export async function findUnsentRefunds(): Promise<string[]> {
+  const payments = await PaymentModel.find({ status: 'refund_pending', razorpayRefundId: null })
+    .sort({ updatedAt: 1 })
+    .limit(100)
+    .select('_id')
+    .lean();
+  return payments.map(({ _id }) => _id.toString());
+}
+
 /** Marks a paid order for refund. Returns false when there is nothing to refund. */
 export async function requestRefund(orderId: string, session: ClientSession): Promise<boolean> {
   const result = await PaymentModel.updateOne(

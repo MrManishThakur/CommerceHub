@@ -14,6 +14,7 @@ describe('parseEnv', () => {
       NODE_ENV: 'development',
       PORT: 8080,
       CORS_ORIGINS: [],
+      RUN_WORKER: true,
     });
   });
 
@@ -28,6 +29,7 @@ describe('parseEnv', () => {
     ['JWT_SECRET', { ...base, JWT_SECRET: 'too-short' }],
     ['SMTP_URL', { ...base, SMTP_URL: 'http://localhost' }],
     ['REDIS_URL', { ...base, REDIS_URL: 'http://localhost:6379' }],
+    ['RUN_WORKER', { ...base, RUN_WORKER: 'maybe' }],
     ['PORT', { ...base, PORT: 'abc' }],
     ['PORT', { ...base, PORT: '70000' }],
     ['NODE_ENV', { ...base, NODE_ENV: 'prod' }],

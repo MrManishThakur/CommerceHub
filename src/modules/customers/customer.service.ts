@@ -3,7 +3,7 @@ import { logger } from '../../config/logger';
 import { AppError } from '../../utils/app-error';
 import { createRandomToken } from '../../utils/tokens';
 import * as authRepository from '../auth/auth.repository';
-import { sendPasswordReset } from '../auth/auth.service';
+import { requestPasswordReset } from '../auth/auth.service';
 import { deleteCart } from '../cart/cart.repository';
 import { hasOpenOrders } from '../orders/order.repository';
 import * as userRepository from '../users/user.repository';
@@ -57,7 +57,7 @@ export async function listCustomers(search: Omit<ListUsersInput, 'role'>) {
 /** Staff never choose the password. The customer sets one from the emailed link. */
 export async function createCustomer(input: CreateCustomerInput): Promise<CustomerDetails> {
   const { id } = await createUser({ ...input, password: createRandomToken() }, 'customer');
-  sendPasswordReset(input.email).catch((err: unknown) => {
+  requestPasswordReset(input.email).catch((err: unknown) => {
     logger.error({ err }, 'Could not send the set-password email');
   });
   return getCustomer(id);

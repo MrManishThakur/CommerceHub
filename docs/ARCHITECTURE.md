@@ -39,16 +39,43 @@ Expected failures throw `AppError`. Anything else is logged and returned as a ge
 | Refunds are saved before they are sent | A network failure cannot lose one |
 | Redis is optional | An outage makes the API slower, not unavailable |
 | One version for the whole product cache | One write clears every affected page; the cost is that unrelated pages reload too |
+| Emails are promised in an outbox | The promise and the change are saved in one transaction, so neither can exist alone |
+| Jobs contain only IDs | They act on current data, and Redis holds no tokens or addresses |
+
+## Background jobs
+
+```text
+change + promised email  ->  MongoDB (one transaction)
+                                 |  half a second later, or the sweep
+                                 v
+                              BullMQ  ->  worker  ->  mail server
+```
+
+MongoDB remembers the work and Redis only delivers it. If Redis is lost, the sweep finds unsent emails, unsent refunds and expired orders again.
+
+| Job | Why running it twice is safe |
+|---|---|
+| `send-notification` | One worker claims the email in MongoDB; a sent email cannot be claimed |
+| `send-refund` | Razorpay's idempotency key |
+| `send-password-reset` | Sends a new link; the earlier link stops working |
+| `sweep`: expire orders | The status changes only while it is still pending |
+| `cart-reminders`, `sales-report` | The notification ID describes the event, so it is created once |
+
+- **Retries:** 5 attempts, waiting 30 s, 1, 2 and 4 minutes. Refunds get 8, about an hour, and start again every hour.
+- **Failed jobs:** logged as errors and kept in Redis for 7 days. A failed email is marked `failed` and not tried again.
+- **Limit:** if the process dies between sending an email and saving that, the email is sent again. No system can fully prevent this, because the mail server is not part of our transaction.
+- **Expiry:** unpaid orders are closed 5 minutes after their 30 minutes end, so a last-moment payment can still arrive.
 
 ## Redis
 
-Redis holds only copies and counters. Orders, payments, stock and carts always use MongoDB.
+Redis holds only copies, counters and jobs. Orders, payments, stock and carts always use MongoDB.
 
 | Key | Content | Expires |
 |---|---|---|
 | `products:version` | Random ID of the current catalog version | 1 day |
 | `products:<version>:id:<id>`, `slug:<slug>` | One active product | 5 minutes |
 | `products:<version>:list:<category>:<sort>:<page>:<limit>` | Pages 1 to 5 of a list | 1 minute |
+| `bull:jobs:*` | Background jobs | When finished |
 | `rate-limit:<name>:<hash>` | Attempts in this 15-minute window | With the window |
 
 - **Reading:** look in Redis, otherwise read MongoDB and save a copy.
@@ -97,7 +124,7 @@ Checkout, in one transaction:
 
 - Only a verified payment can confirm an order. There is no route for it.
 - Customers can cancel until processing starts. Managers and admins can cancel until shipping.
-- A reservation is due to expire after 30 minutes. Phase 10 adds the job that releases it.
+- A reservation expires after 30 minutes. The sweep job then releases it.
 
 ## Cart
 
@@ -159,8 +186,8 @@ Clients must not send two refresh requests at once: the second would look like t
 | 6 | Cart | Done |
 | 7 | Orders | Done |
 | 8 | Payments | Done |
-| 9 | Redis | In review |
-| 10 | Background jobs | |
+| 9 | Redis | Done |
+| 10 | Background jobs | In review |
 | 11 | Analytics and activity logs | |
 | 12 | Real-time notifications | |
 | 13 | API docs and security review | |

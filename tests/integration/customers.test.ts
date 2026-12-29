@@ -159,7 +159,7 @@ describe('managing customers', () => {
 
   it('creates a customer who sets their own password by email', async () => {
     const manager = await signIn('Meera', 'manager');
-    const sent = new Promise<{ to: string; text: string }>((resolve) => {
+    const sent = new Promise<Parameters<typeof sendEmail>[0]>((resolve) => {
       sendEmailMock.mockImplementationOnce(async (email) => resolve(email));
     });
     const body = { name: 'Asha', email: 'asha@example.com', phone: '+919876543210' };

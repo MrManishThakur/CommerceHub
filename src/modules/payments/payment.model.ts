@@ -28,6 +28,8 @@ const paymentSchema = new Schema(
   { timestamps: true },
 );
 
+paymentSchema.index({ updatedAt: 1 }, { partialFilterExpression: { status: 'refund_pending' } });
+
 /** Webhooks already handled. Razorpay retries for 24 hours, so 30 days is more than enough. */
 const webhookEventSchema = new Schema({
   _id: { type: String, required: true },

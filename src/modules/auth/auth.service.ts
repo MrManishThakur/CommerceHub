@@ -3,6 +3,7 @@ import { withTransaction } from '../../config/database';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
 import { sendEmail } from '../../config/mailer';
+import { enqueue } from '../../queues/queue';
 import { AppError } from '../../utils/app-error';
 import { hashPassword, verifyPassword } from '../../utils/password';
 import { createRandomToken, hashToken, signAccessToken } from '../../utils/tokens';
@@ -108,8 +109,20 @@ export async function getCurrentUser(id: string): Promise<PublicUser> {
   return toPublicUser(user);
 }
 
-export async function sendPasswordReset(email: string): Promise<void> {
+/** Queues the email, or sends it directly when there is no queue. */
+export async function requestPasswordReset(email: string): Promise<void> {
   const user = await userRepository.findUserByEmail(email);
+  if (!user?.isActive) return;
+  if (await enqueue('send-password-reset', { userId: user.id })) return;
+  await sendPasswordReset(user.id);
+}
+
+/**
+ * Creates the token here, at the last moment, so that only its hash is ever stored. A
+ * retry creates a new token, and the link in an earlier email stops working.
+ */
+export async function sendPasswordReset(userId: string): Promise<void> {
+  const user = await userRepository.findUserById(userId);
   if (!user?.isActive) return;
 
   const token = createRandomToken();

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { Types, type ClientSession } from 'mongoose';
 import { withTransaction } from '../../config/database';
+import { logger } from '../../config/logger';
 import { AppError } from '../../utils/app-error';
 import { hashToken, isStaff, type AuthUser } from '../../utils/tokens';
 import { lockCart, saveCartItems } from '../cart/cart.repository';
@@ -14,6 +15,8 @@ import {
   reserveStock,
   returnStock,
 } from '../inventory/inventory.service';
+import { hasOrderMessage } from '../notifications/notification.service';
+import { addNotification } from '../notifications/outbox';
 import { requestRefund } from '../payments/payment.repository';
 import { startRefund } from '../payments/refund.service';
 import { findProductsByIds } from '../products/product.repository';
@@ -23,6 +26,8 @@ import type { CheckoutInput, ListOrdersInput, UpdateStatusInput } from './order.
 import { getStockEffect, type OrderStatus } from './order.status';
 
 const RESERVATION_MINUTES = 30;
+/** Time for a payment made at the last moment to reach us before the stock is released. */
+const PAYMENT_GRACE_MINUTES = 5;
 
 const notFound = () => new AppError(404, 'Order not found');
 
@@ -175,7 +180,10 @@ export async function checkout(
 
 const STOCK_EFFECTS = { commit: commitStock, release: releaseStock, return: returnStock };
 
-/** The only function that changes an order's status. Moves stock in the same transaction. */
+/**
+ * The only function that changes an order's status. Moves the stock and promises the
+ * customer an email in the same transaction.
+ */
 async function changeStatus(
   order: OrderDocument,
   status: OrderStatus,
@@ -199,7 +207,30 @@ async function changeStatus(
       await STOCK_EFFECTS[effect](productId.toString(), quantity, session, order.id);
     }
   }
+  if (hasOrderMessage(status)) {
+    await addNotification(
+      { kind: 'order-status', refId: order.id, detail: status, once: status },
+      session,
+    );
+  }
   return updated;
+}
+
+/** For the sweep job: closes unpaid orders whose time is up and releases their stock. */
+export async function expireOrders(now = new Date()): Promise<void> {
+  const before = new Date(now.getTime() - PAYMENT_GRACE_MINUTES * 60_000);
+  const errors: unknown[] = [];
+  for (const orderId of await orderRepository.findExpiredOrderIds(before)) {
+    try {
+      await withTransaction((session) => settlePayment(orderId, 'payment_failed', session));
+      logger.info({ orderId }, 'Unpaid order expired');
+    } catch (err) {
+      // Paid, cancelled or expired by someone else a moment ago: nothing left to do.
+      const order = await orderRepository.findOrder(orderId);
+      if (order?.status === 'pending') errors.push(err); // one bad order must not stop the rest
+    }
+  }
+  if (errors.length > 0) throw new AggregateError(errors, 'Some orders could not be expired');
 }
 
 /**

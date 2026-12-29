@@ -1,6 +1,8 @@
 import type { ClientSession } from 'mongoose';
 import { withTransaction } from '../../config/database';
+import { getIndiaDate } from '../../utils/india-time';
 import { AppError } from '../../utils/app-error';
+import { addNotification } from '../notifications/outbox';
 import type { InventoryDocument, MovementDocument, MovementType } from './inventory.model';
 import * as inventoryRepository from './inventory.repository';
 import type { AdjustStockInput } from './inventory.schema';
@@ -75,6 +77,11 @@ async function applyChange(change: StockChange, session: ClientSession) {
     },
     session,
   );
+  const { available: after, lowStockThreshold } = inventory;
+  // Only when crossing the level, and at most once a day, so busy products do not cause spam.
+  if (after <= lowStockThreshold && after - available > lowStockThreshold) {
+    await addNotification({ kind: 'low-stock', refId: productId, once: getIndiaDate() }, session);
+  }
   return { inventory: toInventory(inventory), movement: toMovement(movement) };
 }
 

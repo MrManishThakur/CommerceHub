@@ -5,6 +5,8 @@ import { connectDatabase, disconnectDatabase } from './config/database';
 import { env } from './config/env';
 import { logger } from './config/logger';
 import { connectRedis, disconnectRedis } from './config/redis';
+import { startWorker, stopWorker } from './jobs/worker';
+import { closeQueue, connectQueue } from './queues/queue';
 import { createShutdown } from './utils/graceful-shutdown';
 
 const server = createServer(createApp());
@@ -12,6 +14,8 @@ const server = createServer(createApp());
 const shutdown = createShutdown({
   server,
   closeResources: async () => {
+    await stopWorker(); // running jobs still need the database
+    await closeQueue();
     await Promise.all([disconnectDatabase(), disconnectRedis()]);
   },
   timeoutMs: env.SHUTDOWN_TIMEOUT_MS,
@@ -32,7 +36,13 @@ process.on('unhandledRejection', (err) => {
 
 async function start(): Promise<void> {
   await connectDatabase(env.MONGODB_URI);
-  if (env.REDIS_URL) await connectRedis(env.REDIS_URL);
+  if (env.REDIS_URL) {
+    await connectRedis(env.REDIS_URL);
+    const queue = connectQueue({ url: env.REDIS_URL });
+    if (env.RUN_WORKER) startWorker(queue, { url: env.REDIS_URL });
+  } else {
+    logger.warn('REDIS_URL is not set: caching and background jobs are off');
+  }
   server.listen(env.PORT);
   await once(server, 'listening'); // rejects if the port is already in use
   logger.info({ port: env.PORT }, 'API listening');

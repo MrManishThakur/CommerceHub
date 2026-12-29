@@ -2,7 +2,8 @@ import type { Server } from 'node:http';
 import type { Logger } from 'pino';
 
 interface ShutdownOptions {
-  server: Server;
+  /** Left out by the worker, which has no HTTP server. */
+  server?: Server;
   closeResources: () => Promise<void>;
   timeoutMs: number;
   logger: Pick<Logger, 'info' | 'error'>;
@@ -28,7 +29,7 @@ export function createShutdown(options: ShutdownOptions) {
     }, timeoutMs);
 
     try {
-      if (server.listening) {
+      if (server?.listening) {
         await new Promise<void>((resolve, reject) => {
           server.close((err) => (err ? reject(err) : resolve()));
         });

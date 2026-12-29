@@ -2,7 +2,7 @@
 
 E-commerce management and order processing backend built with Node.js, Express 5, TypeScript, MongoDB and Redis.
 
-**Status:** Phase 9 of 15 (Redis). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+**Status:** Phase 10 of 15 (background jobs). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Run locally
 
@@ -19,7 +19,7 @@ Before the first start, set these in `.env`:
 - `JWT_SECRET`: generate one with the command shown in the file.
 - `ADMIN_EMAIL` and `ADMIN_PASSWORD` (at least 12 characters), then run `npm run seed:admin`.
 
-Without Docker, skip the `docker compose` line and set `MONGODB_URI` in `.env` to your Atlas connection string. Redis is optional: leave `REDIS_URL` empty to run without it.
+Without Docker, skip the `docker compose` line and set `MONGODB_URI` in `.env` to your Atlas connection string. Redis is optional: leave `REDIS_URL` empty to run without it. Emails about orders, stock, carts and sales then wait, and expired orders are not closed, because background jobs need Redis.
 
 | Endpoint | Purpose |
 |---|---|
@@ -71,6 +71,17 @@ Send the access token as `Authorization: Bearer <token>`. The refresh token is a
 
 Mailpit inbox (Docker only): http://localhost:8025
 
+## Background jobs
+
+By default the API process also runs the jobs, which suits free hosting. To run them separately, set `RUN_WORKER=false` for the API and start the worker with `npm run dev:worker`, or `npm run start:worker` after a build.
+
+| Job | When |
+|---|---|
+| Order, low-stock and cart emails | Right after the event |
+| Close unpaid orders, send stuck refunds, find missed emails | Every 5 minutes |
+| Look for abandoned carts (24 hours without a change) | Every hour |
+| Sales report for yesterday, to admins and managers | 6:00 in India |
+
 ## Try a test payment
 
 Payments use Razorpay's test mode, so no real money moves. The API refuses live keys.
@@ -93,5 +104,6 @@ Razorpay cannot send webhooks to localhost. Locally, the `verify` request confir
 | `npm run build` | Compile to `dist/` |
 | `npm run explain:products` | Compare product queries with and without indexes |
 | `npm run benchmark:cache` | Compare product requests with and without Redis (needs both) |
+| `npm run measure:idle` | Count the Redis commands of an idle worker (needs both) |
 
 Integration tests use the Docker Compose services. To use other servers, set `TEST_MONGODB_URI` and `TEST_REDIS_URL`. They create and delete only databases and keys that start with `test-<uuid>`.

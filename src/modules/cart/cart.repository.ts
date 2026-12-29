@@ -45,3 +45,17 @@ export async function deleteCart(
 ): Promise<void> {
   await CartModel.deleteOne({ _id: customerId }).session(session);
 }
+
+/** Carts with items whose last change was between these times. */
+export async function findIdleCarts(
+  from: Date,
+  to: Date,
+): Promise<{ customerId: string; updatedAt: Date }[]> {
+  const carts = await CartModel.find({
+    updatedAt: { $gt: from, $lte: to },
+    'items.0': { $exists: true },
+  })
+    .select('updatedAt')
+    .lean();
+  return carts.map(({ _id, updatedAt }) => ({ customerId: _id.toString(), updatedAt }));
+}
