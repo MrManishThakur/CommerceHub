@@ -96,6 +96,7 @@ async function createPayment(
  */
 async function applyCapture(
   captured: razorpay.RazorpayPayment,
+  source: 'webhook' | 'browser',
   session: ClientSession,
 ): Promise<string | null> {
   const payment =
@@ -106,13 +107,23 @@ async function applyCapture(
     return null;
   }
   const orderId = payment.id as string;
+  const reportProblem = async (reason: string) => {
+    logger.error({ orderId, razorpayPaymentId: captured.id, reason }, 'Refund this payment by hand');
+    // The webhook arrives once for every payment, but a browser can ask again and again.
+    if (source === 'browser') return;
+    const details = { reason, razorpayPaymentId: captured.id, amountPaise: captured.amount };
+    await recordActivity(
+      { action: 'payment.needs_attention', actorId: null, targetId: orderId, details },
+      session,
+    );
+  };
   if (captured.amount !== payment.amountPaise || captured.currency !== payment.currency) {
-    logger.error({ orderId, razorpayPaymentId: captured.id }, 'Paid amount does not match order');
+    await reportProblem('The amount does not match the order');
     return null;
   }
   if (payment.status !== 'created') {
     if (payment.razorpayPaymentId !== captured.id) {
-      logger.error({ orderId, razorpayPaymentId: captured.id }, 'Second payment: refund manually');
+      await reportProblem('The order was already paid');
     }
     return null;
   }
@@ -163,7 +174,7 @@ export async function verifyPayment(
   const current = await razorpay.fetchRazorpayPayment(paymentId);
   // Not captured yet: the webhook will finish it.
   if (current.status === 'captured' && current.order_id === payment.razorpayOrderId) {
-    const refundOrderId = await withTransaction((session) => applyCapture(current, session));
+    const refundOrderId = await withTransaction((session) => applyCapture(current, 'browser', session));
     if (refundOrderId) startRefund(refundOrderId);
   }
   return getPayment(orderId, customer);
@@ -203,7 +214,7 @@ async function applyEvent(
 ): Promise<string | null> {
   if (event === 'payment.captured') {
     const { payment } = webhookPayloads[event].parse(payload);
-    return applyCapture(payment.entity, session);
+    return applyCapture(payment.entity, 'webhook', session);
   }
   if (event === 'payment.failed') {
     const { entity } = webhookPayloads[event].parse(payload).payment;

@@ -19,6 +19,7 @@ export const ACTIVITY_ACTIONS = [
   'order.status_changed',
   'payment.captured',
   'payment.failed',
+  'payment.needs_attention', // money arrived that we cannot match: refund it by hand
   'payment.refund_requested',
   'payment.refund_retried',
   'payment.refunded',

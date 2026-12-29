@@ -7,6 +7,7 @@ import {
   type Options,
   type Store,
 } from 'express-rate-limit';
+import { env } from '../config/env';
 import { tryRedis } from '../config/redis';
 import { AppError } from '../utils/app-error';
 import { hashToken } from '../utils/tokens';
@@ -72,6 +73,35 @@ const shared = {
     throw new AppError(429, 'Too many attempts. Please try again later.');
   },
 } as const;
+
+/**
+ * Limits all requests from one IP address. Each server counts in its own memory, because
+ * counting every request in Redis would use up a free plan.
+ */
+export function createApiLimiter() {
+  return rateLimit({ ...shared, windowMs: 60_000, limit: env.RATE_LIMIT_PER_MINUTE });
+}
+
+/** The same limit for opening live connections, which do not pass through Express. */
+export function createConnectionLimiter(): (ip: string) => Promise<boolean> {
+  const store = new MemoryStore();
+  store.init({ windowMs: 60_000 } as Options);
+  return async (ip) =>
+    (await store.increment(ipKeyGenerator(ip))).totalHits <= env.RATE_LIMIT_PER_MINUTE;
+}
+
+/**
+ * Limits reset emails to one address, from any IP address, so nobody can flood an inbox. It
+ * also counts unknown addresses, so it does not reveal who has an account.
+ */
+export function createResetLimiter() {
+  return rateLimit({
+    ...shared,
+    limit: 5,
+    store: new RedisStore('reset'),
+    keyGenerator: (req: Request) => String(req.body?.email).trim().toLowerCase(),
+  });
+}
 
 /** Limits all sensitive auth requests from one IP address. */
 export function createAuthLimiter() {

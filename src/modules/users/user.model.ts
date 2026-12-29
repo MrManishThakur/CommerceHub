@@ -19,6 +19,7 @@ const userSchema = new Schema(
   { timestamps: true },
 );
 
+userSchema.index({ createdAt: -1, _id: -1 });
 userSchema.index({ role: 1, createdAt: -1, _id: -1 });
 
 export type UserDocument = HydratedDocument<InferSchemaType<typeof userSchema>>;

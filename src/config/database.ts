@@ -9,7 +9,16 @@ mongoose.connection.on('error', (err) => logger.error({ err }, 'MongoDB connecti
 
 export async function connectDatabase(uri: string): Promise<void> {
   await mongoose.connect(uri, { serverSelectionTimeoutMS: 5_000 });
+  await ensureIndexes();
   logger.info('MongoDB connected');
+}
+
+/**
+ * Waits until every index exists. Without the unique ones, the first requests to a new
+ * database could create duplicate accounts or orders. Fails if an index cannot be built.
+ */
+export async function ensureIndexes(): Promise<void> {
+  await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
 }
 
 export async function disconnectDatabase(): Promise<void> {

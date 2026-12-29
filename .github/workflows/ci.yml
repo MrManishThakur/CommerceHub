@@ -31,6 +31,7 @@ jobs:
           MONGODB_URI: mongodb://127.0.0.1:27017/?replicaSet=rs0
           REDIS_URL: redis://127.0.0.1:6379
           SMTP_URL: smtp://127.0.0.1:1025
+          RATE_LIMIT_PER_MINUTE: 1000000
           JWT_SECRET: benchmark-only-secret-that-signs-nothing
 
   # Proves that the compiled API works with the Docker Compose services.
@@ -76,6 +77,10 @@ jobs:
           curl --fail-with-body --silent --show-error "http://localhost:5000/socket.io/?EIO=4&transport=polling" \
             | grep --quiet '"sid"'
           echo "Socket.IO answered"
+          curl --fail --silent --show-error http://localhost:5000/api-docs/ | grep --quiet 'swagger-ui'
+          echo "API docs answered"
+          npx --yes newman@6.2.3 run docs/postman/CommerceHub.postman_collection.json \
+            --folder 'Purchase flow' --env-var "adminEmail=$ADMIN_EMAIL" --env-var "adminPassword=$ADMIN_PASSWORD"
       - name: Start the separate worker and stop it cleanly
         env:
           NODE_ENV: production

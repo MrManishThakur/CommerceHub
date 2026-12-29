@@ -46,6 +46,24 @@ Expected failures throw `AppError`. Anything else is logged and returned as a ge
 | Live events are sent after the commit, without an outbox | They only save a page refresh, so losing one is acceptable |
 | Jobs contain only IDs | They act on current data, and Redis holds no tokens or addresses |
 
+## API docs
+
+- `src/docs/operations.ts` lists every endpoint. The rules for requests come from the Zod schemas that the controllers use; the shapes of responses are in `src/docs/entities.ts`.
+- A unit test compares that list with the routes Express really serves, and checks each endpoint's roles.
+- During integration tests, `tests/setup/documented-responses.ts` compares every response with the docs. An undocumented status or field fails the test.
+
+## Rate limits
+
+| Limit | Counted in |
+|---|---|
+| 300 requests per minute from one IP address (`RATE_LIMIT_PER_MINUTE`) | Memory of each server |
+| 300 new live connections per minute from one IP address | Memory of each server |
+| 50 sensitive auth requests per 15 minutes from one IP address | Redis |
+| 5 failed logins per 15 minutes for one account and IP address | Redis |
+| 5 reset emails per 15 minutes to one address | Redis |
+
+The general limits stay in memory, because counting every request in Redis would use up a free plan. Health checks and webhooks have no limit.
+
 ## Background jobs
 
 ```text
@@ -228,7 +246,7 @@ Clients must not send two refresh requests at once: the second would look like t
 | 9 | Redis | Done |
 | 10 | Background jobs | Done |
 | 11 | Analytics and activity logs | Done |
-| 12 | Real-time notifications | In review |
-| 13 | API docs and security review | |
+| 12 | Real-time notifications | Done |
+| 13 | API docs and security review | In review |
 | 14 | Deployment | |
 | 15 | Portfolio and interview preparation | |

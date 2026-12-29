@@ -2,6 +2,7 @@ import type { Server as HttpServer } from 'node:http';
 import { Server, type DefaultEventsMap, type Socket } from 'socket.io';
 import { env } from '../config/env';
 import { logger } from '../config/logger';
+import { createConnectionLimiter } from '../middleware/rate-limit';
 import { findUserById } from '../modules/users/user.repository';
 import { isStaff, readAccessToken, type AuthUser } from '../utils/tokens';
 
@@ -54,7 +55,15 @@ function onConnection(socket: ClientSocket): void {
 }
 
 export function startRealtime(server: HttpServer): void {
+  const isAllowed = createConnectionLimiter();
   io = new Server(server, {
+    // Runs before anything else, so refused attempts cost no database query.
+    allowRequest: (req, callback) => {
+      isAllowed(req.socket.remoteAddress ?? '').then(
+        (allowed) => callback(null, allowed),
+        () => callback('Unavailable', false),
+      );
+    },
     cors: { origin: env.CORS_ORIGINS },
     serveClient: false,
     connectTimeout: 10_000, // time to log in

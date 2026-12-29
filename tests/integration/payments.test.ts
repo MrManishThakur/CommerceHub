@@ -1,6 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { createApp } from '../../src/app';
+import { ActivityModel } from '../../src/modules/activity-logs/activity.model';
 import { CartModel } from '../../src/modules/cart/cart.model';
 import { CustomerModel } from '../../src/modules/customers/customer.model';
 import { InventoryModel, MovementModel } from '../../src/modules/inventory/inventory.model';
@@ -33,6 +34,7 @@ afterAll(dropTestDatabase);
 afterEach(() => jest.restoreAllMocks());
 beforeEach(async () => {
   await Promise.all([
+    ActivityModel.deleteMany({}),
     CartModel.deleteMany({}),
     CustomerModel.deleteMany({}),
     InventoryModel.deleteMany({}),
@@ -323,6 +325,24 @@ describe('webhooks', () => {
     expect(await state(orderId)).toEqual(UNPAID);
     await paymentEvent('payment.captured', razorpayOrderId, undefined, id).expect(200);
     expect(await state(orderId)).toEqual(PAID);
+  });
+
+  it('puts money that it cannot match in the activity log', async () => {
+    const { orderId, razorpayOrderId } = await orderAndPay();
+    await paymentEvent('payment.captured', razorpayOrderId, { amount: 100 }).expect(200);
+    expect(await state(orderId)).toEqual(UNPAID);
+    await paymentEvent('payment.captured', razorpayOrderId).expect(200);
+    await paymentEvent('payment.captured', razorpayOrderId, { id: 'pay_second' }).expect(200);
+    expect(await state(orderId)).toEqual(PAID);
+
+    const problems = await ActivityModel.find({ action: 'payment.needs_attention' })
+      .sort({ _id: 1 })
+      .lean();
+    expect(problems.map(({ targetId }) => String(targetId))).toEqual([orderId, orderId]);
+    expect(problems.map(({ details }) => details)).toMatchObject([
+      { amountPaise: 100, reason: 'The amount does not match the order' },
+      { razorpayPaymentId: 'pay_second', reason: 'The order was already paid' },
+    ]);
   });
 
   it('accepts and ignores payments for unknown orders', async () => {

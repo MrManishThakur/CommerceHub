@@ -2,7 +2,7 @@
 
 E-commerce management and order processing backend built with Node.js, Express 5, TypeScript, MongoDB and Redis.
 
-**Status:** Phase 12 of 15 (real-time notifications). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+**Status:** Phase 13 of 15 (API docs and security review). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Run locally
 
@@ -20,6 +20,8 @@ Before the first start, set these in `.env`:
 - `ADMIN_EMAIL` and `ADMIN_PASSWORD` (at least 12 characters), then run `npm run seed:admin`.
 
 Without Docker, skip the `docker compose` line and set `MONGODB_URI` in `.env` to your Atlas connection string. Redis is optional: leave `REDIS_URL` empty to run without it. Emails about orders, stock, carts and sales are then not sent.
+
+**API docs:** open http://localhost:5000/api-docs. They are generated from the same schemas that check requests, so they list every field, role and error. The OpenAPI document is at `/api-docs/openapi.json`.
 
 | Endpoint | Purpose |
 |---|---|
@@ -77,6 +79,14 @@ Send the access token as `Authorization: Bearer <token>`. The refresh token is a
 
 Mailpit inbox (Docker only): http://localhost:8025
 
+## Postman
+
+1. In Postman, import [docs/postman/CommerceHub.postman_collection.json](docs/postman/CommerceHub.postman_collection.json).
+2. Under the collection's **Variables**, set `adminEmail` and `adminPassword` as current values. Do not save them in the file.
+3. Run the **Purchase flow** folder from top to bottom. It creates its own test data and saves the tokens and IDs that later requests need.
+
+The other folders contain every endpoint. After changing an endpoint, run `npm run build:postman`.
+
 ## Background jobs
 
 By default the API process also runs the jobs, which suits free hosting. To run them separately, set `RUN_WORKER=false` for the API and start the worker with `npm run dev:worker`, or `npm run start:worker` after a build.
@@ -128,6 +138,7 @@ Razorpay cannot send webhooks to localhost. Locally, the `verify` request confir
 | `npm run test:integration` | Tests against real MongoDB and Redis servers |
 | `npm test` | All tests |
 | `npm run build` | Compile to `dist/` |
+| `npm run build:postman` | Update the Postman collection |
 | `npm run explain:products` | Compare product queries with and without indexes |
 | `npm run benchmark:cache` | Compare product requests with and without Redis (needs both) |
 | `npm run listen` | Print live events |

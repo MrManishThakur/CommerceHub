@@ -7,6 +7,7 @@ import mongoose from 'mongoose';
 import { io, type Socket } from 'socket.io-client';
 import { createApp } from '../../src/app';
 import { afterCommit, withTransaction } from '../../src/config/database';
+import { env } from '../../src/config/env';
 import { ActivityModel } from '../../src/modules/activity-logs/activity.model';
 import { CartModel } from '../../src/modules/cart/cart.model';
 import { CustomerModel } from '../../src/modules/customers/customer.model';
@@ -136,6 +137,19 @@ const pay = (orderId: string) =>
   withTransaction((session) => settlePayment(orderId, 'confirmed', session));
 
 describe('who may connect', () => {
+  it('refuses more attempts than the limit for one address', async () => {
+    const original = env.RATE_LIMIT_PER_MINUTE;
+    env.RATE_LIMIT_PER_MINUTE = 2;
+    try {
+      const websocket = { transports: ['websocket'] };
+      await listen(tokenOf(ASHA), websocket);
+      await listen(tokenOf(ASHA), websocket);
+      expect(await refusal({ auth: { token: tokenOf(ASHA) }, ...websocket })).toBe('websocket error');
+    } finally {
+      env.RATE_LIMIT_PER_MINUTE = original;
+    }
+  });
+
   const expired = () =>
     jwt.sign({ role: 'admin' }, process.env.JWT_SECRET!, {
       subject: ADMIN,

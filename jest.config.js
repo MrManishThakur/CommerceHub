@@ -20,6 +20,12 @@ module.exports = {
   projects: [
     { ...shared, displayName: 'unit', roots: ['<rootDir>/tests/unit'] },
     // Needs a MongoDB replica set: `docker compose up -d --wait` or TEST_MONGODB_URI.
-    { ...shared, displayName: 'integration', roots: ['<rootDir>/tests/integration'] },
+    {
+      ...shared,
+      displayName: 'integration',
+      roots: ['<rootDir>/tests/integration'],
+      // Every response must match the API docs.
+      setupFilesAfterEnv: ['<rootDir>/tests/setup/documented-responses.ts'],
+    },
   ],
 };

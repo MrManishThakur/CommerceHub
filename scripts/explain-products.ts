@@ -13,6 +13,7 @@ const uri = process.env.MONGODB_URI ?? 'mongodb://127.0.0.1:27017/?replicaSet=rs
 const base: ProductSearch = { isActive: true, page: 1, limit: 20 };
 const searches: Record<string, ProductSearch> = {
   'newest first': base,
+  'active and inactive, newest first': { page: 1, limit: 20 },
   'one category, newest first': { ...base, categoryIds: sampleCategoryIds.slice(0, 1) },
   '3 categories, cheapest first': {
     ...base,

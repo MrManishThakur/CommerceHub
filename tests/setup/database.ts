@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import mongoose from 'mongoose';
+import { ensureIndexes } from '../../src/config/database';
 import { env } from '../../src/config/env';
 
 /** Gives each test file its own database, so files can run in parallel. */
@@ -13,8 +14,7 @@ export async function connectTestDatabase(): Promise<void> {
     // connection. Remove this once NODE-7832 is fixed in the driver.
     runtimeAdapters: { os },
   });
-  // Unique indexes must exist before a test relies on them.
-  await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
+  await ensureIndexes();
 }
 
 export async function dropTestDatabase(): Promise<void> {

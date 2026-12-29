@@ -3,8 +3,10 @@ import cors from 'cors';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
 import { env } from './config/env';
+import { docsRoutes } from './docs/docs.routes';
 import { errorHandler } from './middleware/error-handler';
 import { notFound } from './middleware/not-found';
+import { createApiLimiter } from './middleware/rate-limit';
 import { requestLogger } from './middleware/request-logger';
 import { activityRoutes } from './modules/activity-logs/activity.routes';
 import { analyticsRoutes } from './modules/analytics/analytics.routes';
@@ -33,6 +35,8 @@ export function createApp(): Express {
   app.use(cookieParser());
 
   app.use('/api/v1/health', healthRoutes);
+  app.use('/api-docs', docsRoutes);
+  app.use('/api/v1', createApiLimiter()); // after webhooks and health checks, which must get through
   app.use('/api/v1/auth', createAuthRoutes());
   app.use('/api/v1/users', userRoutes);
   app.use('/api/v1/customers', customerRoutes);

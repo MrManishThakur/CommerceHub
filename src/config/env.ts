@@ -27,6 +27,8 @@ const envSchema = z.object({
         }),
       ),
     ),
+  /** For one IP address. Failed logins and reset emails have their own, lower limits. */
+  RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
   // Anyone who knows this secret can create valid tokens for any user, including admins.
   JWT_SECRET: z.string().min(32, 'Must have at least 32 characters'),
   ACCESS_TOKEN_TTL_MINUTES: z.coerce.number().int().min(1).max(60).default(15),

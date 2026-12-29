@@ -17,6 +17,7 @@ const productSchema = new Schema(
 
 // Exact-match fields first, then the sort fields, so MongoDB reads results already in order.
 // _id breaks ties, so a product cannot appear on two pages.
+productSchema.index({ createdAt: -1, _id: -1 }); // staff also list active and inactive together
 productSchema.index({ isActive: 1, createdAt: -1, _id: -1 });
 productSchema.index({ isActive: 1, pricePaise: 1, _id: 1 });
 productSchema.index({ isActive: 1, categoryId: 1, createdAt: -1, _id: -1 });
