@@ -11,6 +11,8 @@ Routes → Middleware → Controllers → Services → Repositories → MongoDB
 
 Request ID and logging → Helmet → CORS → JSON parser → cookies → route → not-found → error handler
 
+Shoppers' product pages are answered from Redis when possible.
+
 Expected failures throw `AppError`. Anything else is logged and returned as a generic 500.
 
 ## Decisions
@@ -25,7 +27,6 @@ Expected failures throw `AppError`. Anything else is logged and returned as a ge
 | 15-minute JWT access tokens | No database call per request; a role change takes up to 15 minutes to apply |
 | One `sessions` document per login | Refresh rotation and revocation are single atomic updates |
 | Argon2id from `node:crypto` | No native package to install |
-| In-memory rate limits | Enough for one server until Phase 9 moves them to Redis |
 | Categories store all their ancestors | A category and its subcategories are found with one indexed query |
 | MongoDB text index for search | Free and built in; matches whole words, not typos or parts of words |
 | A customer profile has the same ID as its user | One ID for tokens, profiles and orders |
@@ -36,6 +37,25 @@ Expected failures throw `AppError`. Anything else is logged and returned as a ge
 | Required `Idempotency-Key` | A retried checkout returns the first order |
 | Webhook and API check share one function | A payment is confirmed the same way whichever arrives first |
 | Refunds are saved before they are sent | A network failure cannot lose one |
+| Redis is optional | An outage makes the API slower, not unavailable |
+| One version for the whole product cache | One write clears every affected page; the cost is that unrelated pages reload too |
+
+## Redis
+
+Redis holds only copies and counters. Orders, payments, stock and carts always use MongoDB.
+
+| Key | Content | Expires |
+|---|---|---|
+| `products:version` | Random ID of the current catalog version | 1 day |
+| `products:<version>:id:<id>`, `slug:<slug>` | One active product | 5 minutes |
+| `products:<version>:list:<category>:<sort>:<page>:<limit>` | Pages 1 to 5 of a list | 1 minute |
+| `rate-limit:<name>:<hash>` | Attempts in this 15-minute window | With the window |
+
+- **Reading:** look in Redis, otherwise read MongoDB and save a copy.
+- **Changing a product, or moving a category:** after the commit, save a new version. Old entries can no longer be found.
+- **Not cached:** staff requests, text searches, price filters, later pages and 404s.
+- **Redis is down:** products come from MongoDB, and each server counts rate limits in its own memory. If a change could not be announced, that server announces it before it uses the cache again. Other servers can show old data until it expires, at most 5 minutes.
+- **Redis is slow:** each command gives up after 500 ms.
 
 ## Payments
 
@@ -138,8 +158,8 @@ Clients must not send two refresh requests at once: the second would look like t
 | 5 | Inventory | Done |
 | 6 | Cart | Done |
 | 7 | Orders | Done |
-| 8 | Payments | In review |
-| 9 | Redis | |
+| 8 | Payments | Done |
+| 9 | Redis | In review |
 | 10 | Background jobs | |
 | 11 | Analytics and activity logs | |
 | 12 | Real-time notifications | |

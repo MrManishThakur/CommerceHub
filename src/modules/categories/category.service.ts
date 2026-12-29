@@ -2,6 +2,7 @@ import type { ClientSession, Types } from 'mongoose';
 import { rejectDuplicates, withTransaction } from '../../config/database';
 import { AppError } from '../../utils/app-error';
 import { resolveSlug } from '../../utils/validation';
+import { invalidateProductCache } from '../products/product.cache';
 import * as productRepository from '../products/product.repository';
 import type { CategoryDocument } from './category.model';
 import * as categoryRepository from './category.repository';
@@ -92,6 +93,8 @@ export async function updateCategory(
     }),
   );
   if (!category) throw notFound();
+  // Product lists include subcategories, so moving a category changes them.
+  if (parentId !== undefined) await invalidateProductCache();
   return toCategory(category);
 }
 

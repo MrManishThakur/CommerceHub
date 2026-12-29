@@ -27,6 +27,7 @@ describe('parseEnv', () => {
     ['MONGODB_URI', { ...base, MONGODB_URI: 'postgres://localhost' }],
     ['JWT_SECRET', { ...base, JWT_SECRET: 'too-short' }],
     ['SMTP_URL', { ...base, SMTP_URL: 'http://localhost' }],
+    ['REDIS_URL', { ...base, REDIS_URL: 'http://localhost:6379' }],
     ['PORT', { ...base, PORT: 'abc' }],
     ['PORT', { ...base, PORT: '70000' }],
     ['NODE_ENV', { ...base, NODE_ENV: 'prod' }],

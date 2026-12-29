@@ -1,8 +1,8 @@
 # CommerceHub
 
-E-commerce management and order processing backend built with Node.js, Express 5, TypeScript and MongoDB.
+E-commerce management and order processing backend built with Node.js, Express 5, TypeScript, MongoDB and Redis.
 
-**Status:** Phase 8 of 15 (payments). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+**Status:** Phase 9 of 15 (Redis). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Run locally
 
@@ -19,11 +19,11 @@ Before the first start, set these in `.env`:
 - `JWT_SECRET`: generate one with the command shown in the file.
 - `ADMIN_EMAIL` and `ADMIN_PASSWORD` (at least 12 characters), then run `npm run seed:admin`.
 
-Without Docker, skip the `docker compose` line and set `MONGODB_URI` in `.env` to your Atlas connection string.
+Without Docker, skip the `docker compose` line and set `MONGODB_URI` in `.env` to your Atlas connection string. Redis is optional: leave `REDIS_URL` empty to run without it.
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /api/v1/health` | 200 when the database answers, otherwise 503 |
+| `GET /api/v1/health` | 200 when the database answers, otherwise 503. Also reports Redis |
 | `GET /api/v1/health/live` | 200 while the process is running |
 | `POST /api/v1/auth/register` | Create a customer account and log in |
 | `POST /api/v1/auth/login` | Log in |
@@ -87,10 +87,11 @@ Razorpay cannot send webhooks to localhost. Locally, the `verify` request confir
 | Command | Purpose |
 |---|---|
 | `npm run typecheck` | Check types |
-| `npm run test:unit` | Tests that need no database |
-| `npm run test:integration` | Tests against a real MongoDB replica set |
+| `npm run test:unit` | Tests that need no database or Redis |
+| `npm run test:integration` | Tests against real MongoDB and Redis servers |
 | `npm test` | All tests |
 | `npm run build` | Compile to `dist/` |
 | `npm run explain:products` | Compare product queries with and without indexes |
+| `npm run benchmark:cache` | Compare product requests with and without Redis (needs both) |
 
-Integration tests use the Docker Compose database and Mailpit. To use another replica set, set `TEST_MONGODB_URI`. They create and drop only databases named `test-<uuid>`.
+Integration tests use the Docker Compose services. To use other servers, set `TEST_MONGODB_URI` and `TEST_REDIS_URL`. They create and delete only databases and keys that start with `test-<uuid>`.

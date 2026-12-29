@@ -5,9 +5,15 @@ import { isStaff, type AuthUser } from '../../utils/tokens';
 import { resolveSlug } from '../../utils/validation';
 import { findSubtreeIds, lockCategory } from '../categories/category.repository';
 import { deleteUnreservedInventory, insertInventory } from '../inventory/inventory.repository';
+import { cached, invalidateProductCache } from './product.cache';
 import type { ProductDocument } from './product.model';
 import * as productRepository from './product.repository';
 import type { CreateProductInput, ListProductsInput, UpdateProductInput } from './product.schema';
+
+const LIST_TTL_SECONDS = 60;
+const DETAIL_TTL_SECONDS = 5 * 60;
+/** Shoppers rarely go further, and Redis memory is limited. */
+const MAX_CACHED_PAGE = 5;
 
 const notFound = () => new AppError(404, 'Product not found');
 
@@ -21,20 +27,42 @@ function toProduct(product: ProductDocument) {
     pricePaise: product.pricePaise,
     categoryId: product.categoryId?.toString() ?? null,
     isActive: product.isActive,
-    createdAt: product.createdAt,
-    updatedAt: product.updatedAt,
+    createdAt: product.createdAt.toISOString(),
+    updatedAt: product.updatedAt.toISOString(),
   };
 }
 
 export type Product = ReturnType<typeof toProduct>;
 
+interface ProductList {
+  products: Product[];
+  total: number;
+}
+
+/** Staff always read MongoDB. Shoppers may get a cached copy of a popular page. */
 export async function listProducts(
-  { q, categoryId, status, ...search }: ListProductsInput,
+  input: ListProductsInput,
   viewer?: AuthUser,
-): Promise<{ products: Product[]; total: number }> {
-  if (status !== 'active' && !isStaff(viewer)) {
+): Promise<ProductList> {
+  if (input.status !== 'active' && !isStaff(viewer)) {
     throw new AppError(403, 'Only staff can view inactive products');
   }
+  const { q, categoryId, minPrice, maxPrice, sort, page, limit } = input;
+  // Free text and price ranges have endless combinations that few shoppers share.
+  const isPopular =
+    q === undefined && minPrice === undefined && maxPrice === undefined && page <= MAX_CACHED_PAGE;
+  if (isStaff(viewer) || !isPopular) return loadProducts(input);
+
+  const name = `list:${categoryId ?? 'all'}:${sort ?? 'newest'}:${page}:${limit}`;
+  return cached(name, LIST_TTL_SECONDS, () => loadProducts(input));
+}
+
+async function loadProducts({
+  q,
+  categoryId,
+  status,
+  ...search
+}: ListProductsInput): Promise<ProductList> {
   const { products, total } = await productRepository.findProducts({
     ...search,
     ...(q !== undefined && { text: q }),
@@ -51,11 +79,14 @@ function toVisibleProduct(product: ProductDocument | null, viewer?: AuthUser): P
 }
 
 export async function getProduct(id: string, viewer?: AuthUser): Promise<Product> {
-  return toVisibleProduct(await productRepository.findProductById(id), viewer);
+  const load = async () => toVisibleProduct(await productRepository.findProductById(id), viewer);
+  return isStaff(viewer) ? load() : cached(`id:${id}`, DETAIL_TTL_SECONDS, load);
 }
 
 export async function getProductBySlug(slug: string, viewer?: AuthUser): Promise<Product> {
-  return toVisibleProduct(await productRepository.findProductBySlug(slug), viewer);
+  const load = async () =>
+    toVisibleProduct(await productRepository.findProductBySlug(slug), viewer);
+  return isStaff(viewer) ? load() : cached(`slug:${slug}`, DETAIL_TTL_SECONDS, load);
 }
 
 async function requireCategory(id: string, session: ClientSession): Promise<void> {
@@ -85,6 +116,7 @@ export async function updateProduct(id: string, changes: UpdateProductInput): Pr
     }),
   );
   if (!product) throw notFound();
+  await invalidateProductCache();
   return toProduct(product);
 }
 
@@ -92,7 +124,10 @@ export async function setProductStatus(id: string, isActive: boolean): Promise<P
   const product = isActive
     ? await productRepository.activateProduct(id)
     : await productRepository.deactivateProduct(id);
-  if (product) return toProduct(product);
+  if (product) {
+    await invalidateProductCache();
+    return toProduct(product);
+  }
   if (isActive && (await productRepository.findProductById(id))) {
     throw new AppError(409, 'Choose a category before activating this product');
   }

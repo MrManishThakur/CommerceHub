@@ -10,7 +10,7 @@ interface ShutdownOptions {
 }
 
 /**
- * Stops accepting connections, lets running requests finish, then closes the database.
+ * Stops accepting connections, lets running requests finish, then closes the databases.
  * The order matters: closing the database first would break requests still in progress.
  */
 export function createShutdown(options: ShutdownOptions) {

@@ -4,13 +4,16 @@ import { createApp } from './app';
 import { connectDatabase, disconnectDatabase } from './config/database';
 import { env } from './config/env';
 import { logger } from './config/logger';
+import { connectRedis, disconnectRedis } from './config/redis';
 import { createShutdown } from './utils/graceful-shutdown';
 
 const server = createServer(createApp());
 
 const shutdown = createShutdown({
   server,
-  closeResources: disconnectDatabase,
+  closeResources: async () => {
+    await Promise.all([disconnectDatabase(), disconnectRedis()]);
+  },
   timeoutMs: env.SHUTDOWN_TIMEOUT_MS,
   logger,
 });
@@ -29,6 +32,7 @@ process.on('unhandledRejection', (err) => {
 
 async function start(): Promise<void> {
   await connectDatabase(env.MONGODB_URI);
+  if (env.REDIS_URL) await connectRedis(env.REDIS_URL);
   server.listen(env.PORT);
   await once(server, 'listening'); // rejects if the port is already in use
   logger.info({ port: env.PORT }, 'API listening');

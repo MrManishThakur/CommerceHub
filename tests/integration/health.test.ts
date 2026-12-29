@@ -14,7 +14,7 @@ describe('health endpoints', () => {
     expect(res.body).toEqual({
       success: true,
       message: 'OK',
-      data: { status: 'ok', database: 'up', uptimeSeconds: expect.any(Number) },
+      data: { status: 'ok', database: 'up', redis: 'disabled', uptimeSeconds: expect.any(Number) },
       meta: {},
     });
   });

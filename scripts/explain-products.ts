@@ -1,27 +1,22 @@
 import { randomUUID } from 'node:crypto';
-import mongoose, { Types } from 'mongoose';
-import { ProductModel } from '../src/modules/products/product.model';
+import mongoose from 'mongoose';
 import { buildListQuery, type ProductSearch } from '../src/modules/products/product.repository';
+import { insertSampleProducts, sampleCategoryIds } from './sample-products';
 
 /**
  * Compares the real product queries with and without indexes on 20,000 products.
  * Uses its own temporary database and drops it afterwards.
  */
-const PRODUCT_COUNT = 20_000;
 const RUNS = 7;
 const uri = process.env.MONGODB_URI ?? 'mongodb://127.0.0.1:27017/?replicaSet=rs0';
-
-const categoryIds = Array.from({ length: 20 }, () => new Types.ObjectId());
-const things = ['Shirt', 'Mug', 'Lamp', 'Chair', 'Bottle', 'Notebook', 'Backpack', 'Candle'];
-const colors = ['Red', 'Blue', 'Green', 'Black', 'White'];
 
 const base: ProductSearch = { isActive: true, page: 1, limit: 20 };
 const searches: Record<string, ProductSearch> = {
   'newest first': base,
-  'one category, newest first': { ...base, categoryIds: categoryIds.slice(0, 1) },
+  'one category, newest first': { ...base, categoryIds: sampleCategoryIds.slice(0, 1) },
   '3 categories, cheapest first': {
     ...base,
-    categoryIds: categoryIds.slice(0, 3),
+    categoryIds: sampleCategoryIds.slice(0, 3),
     sort: 'price_asc',
   },
   'narrow price range': { ...base, minPrice: 50_000, maxPrice: 51_000, sort: 'price_asc' },
@@ -72,18 +67,7 @@ async function main(): Promise<void> {
     serverSelectionTimeoutMS: 5_000,
   });
   try {
-    await ProductModel.init();
-    await ProductModel.insertMany(
-      Array.from({ length: PRODUCT_COUNT }, (_, i) => ({
-        name: `${colors[i % colors.length]} ${things[i % things.length]} ${i}`,
-        slug: `product-${i}`,
-        sku: `SKU-${i}`,
-        pricePaise: 10_000 + ((i * 7_919) % 490_000),
-        categoryId: categoryIds[(i * 31) % categoryIds.length],
-        isActive: i % 19 !== 0, // shares no factor with 20, so every category gets both kinds
-        createdAt: new Date(Date.UTC(2026, 0, 1) + i * 60_000),
-      })),
-    );
+    await insertSampleProducts();
 
     const rows = [];
     for (const [name, search] of Object.entries(searches)) {

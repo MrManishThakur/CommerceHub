@@ -24,6 +24,14 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run explain:products
+      - run: npm run benchmark:cache
+        env:
+          NODE_ENV: production
+          LOG_LEVEL: silent
+          MONGODB_URI: mongodb://127.0.0.1:27017/?replicaSet=rs0
+          REDIS_URL: redis://127.0.0.1:6379
+          SMTP_URL: smtp://127.0.0.1:1025
+          JWT_SECRET: benchmark-only-secret-that-signs-nothing
 
   # Proves that the compiled API works with the Docker Compose services.
   smoke:
@@ -42,6 +50,7 @@ jobs:
         env:
           NODE_ENV: production
           MONGODB_URI: mongodb://127.0.0.1:27017/commercehub?replicaSet=rs0
+          REDIS_URL: redis://127.0.0.1:6379
           SMTP_URL: smtp://127.0.0.1:1025
           ADMIN_EMAIL: admin@example.com
           ADMIN_PASSWORD: ci-only-admin-password
@@ -50,7 +59,8 @@ jobs:
           node dist/scripts/seed-admin.js
           npm start &
           api=http://localhost:5000/api/v1
-          curl --fail-with-body --silent --show-error --retry 20 --retry-delay 1 --retry-all-errors $api/health
+          curl --fail-with-body --silent --show-error --retry 20 --retry-delay 1 --retry-all-errors $api/health \
+            | tee /dev/stderr | grep --quiet '"redis":"up"'
           curl --fail-with-body --silent --show-error --output /dev/null $api/auth/login --json \
             "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\"}"
           echo "Admin login succeeded"
