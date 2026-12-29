@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { connect, createServer, type AddressInfo } from 'node:net';
 import type { Queue } from 'bullmq';
 import { Types } from 'mongoose';
 import { withTransaction } from '../../src/config/database';
@@ -21,7 +23,7 @@ import { PaymentModel } from '../../src/modules/payments/payment.model';
 import { startRefund } from '../../src/modules/payments/refund.service';
 import { ProductModel } from '../../src/modules/products/product.model';
 import { UserModel, type Role } from '../../src/modules/users/user.model';
-import { closeQueue, connectQueue } from '../../src/queues/queue';
+import { closeQueue, connectQueue, enqueue } from '../../src/queues/queue';
 import { connectTestDatabase, dropTestDatabase } from '../setup/database';
 
 jest.mock('../../src/config/mailer', () => ({ sendEmail: jest.fn() }));
@@ -284,6 +286,30 @@ describe('expired orders', () => {
     expect((await OrderModel.findById(good).lean())?.status).toBe('payment_failed');
   });
 });
+
+it('starts working when Redis appears after the API started', async () => {
+  await closeQueue();
+  // A proxy that is off at first, like a Redis that starts late.
+  const target = new URL(url);
+  const proxy = createServer((socket) => {
+    const upstream = connect(Number(target.port || 6379), target.hostname);
+    socket.pipe(upstream).pipe(socket);
+    for (const end of [socket, upstream]) end.on('error', () => socket.destroy());
+  });
+  proxy.listen(0, '127.0.0.1');
+  await once(proxy, 'listening');
+  const { port } = proxy.address() as AddressInfo;
+  await new Promise((resolve) => proxy.close(resolve));
+
+  queue = connectQueue({ url: `redis://127.0.0.1:${port}`, prefix });
+  expect(await enqueue('sweep', {})).toBe(false);
+  proxy.listen(port, '127.0.0.1');
+  await queue.getBackend().client;
+  expect(await enqueue('sweep', {})).toBe(true);
+  await queue.obliterate({ force: true });
+  await closeQueue();
+  proxy.close();
+}, 15_000);
 
 describe('refunds', () => {
   const addRefund = async () => {

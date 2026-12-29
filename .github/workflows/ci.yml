@@ -47,6 +47,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run measure:idle
+        timeout-minutes: 3
         env:
           NODE_ENV: production
           LOG_LEVEL: warn

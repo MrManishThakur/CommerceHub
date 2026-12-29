@@ -25,14 +25,16 @@ export interface QueueConfig {
   retryDelayMs?: number;
 }
 
+/** Until the first connection BullMQ waits without a limit, so we set one. */
+const ADD_TIMEOUT_MS = 2_000;
+
 let queue: Queue | null = null;
 
 export function connectQueue({ url, prefix = 'bull', retryDelayMs = 30_000 }: QueueConfig): Queue {
   queue = new Queue(QUEUE_NAME, {
     prefix,
-    // A web request must not wait for a lost connection, so adding a job fails at once.
-    connection: { url, enableOfflineQueue: false, maxRetriesPerRequest: 0, commandTimeout: 2_000 },
-    skipWaitingForReady: true,
+    // After a lost connection, adding a job fails at once instead of waiting.
+    connection: { url, enableOfflineQueue: false, maxRetriesPerRequest: 0 },
     defaultJobOptions: {
       attempts: 5,
       backoff: { type: 'exponential', delay: retryDelayMs },
@@ -56,7 +58,8 @@ export function isQueueEnabled(): boolean {
 
 /**
  * Adds a job. Returns false when that is not possible, so callers must have a plan B.
- * A job whose `jobId` is already in the queue is ignored.
+ * A job whose `jobId` is already in the queue is ignored. After "false" the job may still
+ * be added later, which is harmless because every job can safely run twice.
  */
 export async function enqueue<N extends JobName>(
   name: N,
@@ -64,11 +67,17 @@ export async function enqueue<N extends JobName>(
   options: Pick<JobsOptions, 'jobId' | 'attempts'> = {},
 ): Promise<boolean> {
   if (!queue) return false;
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('Redis is not connected')), ADD_TIMEOUT_MS);
+  });
   try {
-    await queue.add(name, data, options);
+    await Promise.race([queue.add(name, data, options), timeout]);
     return true;
   } catch (err) {
     logger.warn({ err, job: name }, 'Job not queued');
     return false;
+  } finally {
+    clearTimeout(timer);
   }
 }

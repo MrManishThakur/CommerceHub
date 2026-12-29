@@ -13,6 +13,8 @@ import { closeQueue, connectQueue, enqueue } from '../src/queues/queue';
 const IDLE_SECONDS = 65; // one full polling cycle
 const SWEEPS_PER_MONTH = (30 * 24 * 60) / 5;
 const FREE_LIMIT = 500_000; // Upstash free plan, checked December 2026
+/** Upstash does not count these. Docker's health check also sends PING. */
+const FREE_COMMANDS = ['auth', 'hello', 'select', 'command', 'config', 'info', 'ping', 'quit'];
 
 async function main(): Promise<void> {
   const url = env.REDIS_URL;
@@ -24,10 +26,14 @@ async function main(): Promise<void> {
   await sleep(4_000); // connect, save schedules, run the first sweep
 
   // Commands inside a Lua script may or may not be billed, so count them separately.
+  const names = new Set<string>();
   const count = { sent: 0, insideScripts: 0 };
   const redis = new Redis(url);
   const monitor = await redis.monitor();
-  monitor.on('monitor', (_time: string, _args: string[], source: string) => {
+  monitor.on('monitor', (_time: string, args: string[], source: string) => {
+    const name = args[0]?.toLowerCase() ?? '';
+    if (FREE_COMMANDS.includes(name)) return;
+    names.add(name);
     if (source === 'lua') count.insideScripts++;
     else count.sent++;
   });
@@ -49,6 +55,7 @@ async function main(): Promise<void> {
     const sent = perMonth('sent');
     const all = sent + perMonth('insideScripts');
     console.log(`Idle for ${IDLE_SECONDS} s:`, idle, 'One sweep:', sweep);
+    console.log('Commands seen:', [...names].join(', '));
     console.log(`Per month, sent by the worker: ${sent} (${Math.round((sent / FREE_LIMIT) * 100)}%)`);
     console.log(`Per month, with script contents: ${all} (${Math.round((all / FREE_LIMIT) * 100)}%)`);
   } finally {
@@ -65,4 +72,7 @@ main()
     console.error(err);
     process.exitCode = 1;
   })
-  .finally(disconnectDatabase);
+  .finally(async () => {
+    await disconnectDatabase();
+    process.exit(); // do not hang on an open connection after an error
+  });
