@@ -101,10 +101,12 @@ async function listen(token: string, options: object = {}) {
   const client = open({ auth: { token }, ...options });
   const events: [string, Record<string, unknown>][] = [];
   client.onAny((event, data) => events.push([event, data]));
+  // Before connecting, because the server may close the connection right away.
+  const closed = new Promise((resolve) => client.once('disconnect', resolve));
   await new Promise<void>((resolve, reject) => {
     client.once('connect', resolve).once('connect_error', reject);
   });
-  return { client, events, closed: new Promise((resolve) => client.once('disconnect', resolve)) };
+  return { client, events, closed };
 }
 const refusal = (options: object) =>
   new Promise<string>((resolve, reject) => {
