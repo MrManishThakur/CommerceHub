@@ -11,7 +11,8 @@ import { closeQueue, connectQueue, enqueue } from '../src/queues/queue';
  * of free Redis plans. Run it against a Redis that nothing else is using.
  */
 const IDLE_SECONDS = 65; // one full polling cycle
-const SWEEPS_PER_MONTH = (30 * 24 * 60) / 5;
+/** One sweep every 5 minutes, and one cart check every hour, which costs about the same. */
+const SCHEDULED_JOBS_PER_MONTH = 30 * 24 * (60 / 5 + 1);
 const FREE_LIMIT = 500_000; // Upstash free plan, checked December 2026
 /** Upstash does not count these. Docker's health check also sends PING. */
 const FREE_COMMANDS = ['auth', 'hello', 'select', 'command', 'config', 'info', 'ping', 'quit'];
@@ -23,7 +24,10 @@ async function main(): Promise<void> {
   const prefix = `measure-${randomUUID()}`;
   const queue = connectQueue({ url, prefix });
   startWorker(queue, { url, prefix });
-  await sleep(4_000); // connect, save schedules, run the first sweep
+  await sleep(4_000); // connect and save schedules
+  // A scheduled job during the idle time would be counted as idling, so add one by hand below.
+  for (const { key } of await queue.getJobSchedulers()) await queue.removeJobScheduler(key);
+  await sleep(1_000);
 
   // Commands inside a Lua script may or may not be billed, so count them separately.
   const names = new Set<string>();
@@ -51,7 +55,7 @@ async function main(): Promise<void> {
     const sweep = take();
 
     const perMonth = (key: keyof typeof count) =>
-      Math.round(idle[key] * ((30 * 24 * 3600) / IDLE_SECONDS) + sweep[key] * SWEEPS_PER_MONTH);
+      Math.round(idle[key] * ((30 * 24 * 3600) / IDLE_SECONDS) + sweep[key] * SCHEDULED_JOBS_PER_MONTH);
     const sent = perMonth('sent');
     const all = sent + perMonth('insideScripts');
     console.log(`Idle for ${IDLE_SECONDS} s:`, idle, 'One sweep:', sweep);
