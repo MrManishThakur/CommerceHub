@@ -6,6 +6,8 @@ import { env } from './config/env';
 import { errorHandler } from './middleware/error-handler';
 import { notFound } from './middleware/not-found';
 import { requestLogger } from './middleware/request-logger';
+import { activityRoutes } from './modules/activity-logs/activity.routes';
+import { analyticsRoutes } from './modules/analytics/analytics.routes';
 import { createAuthRoutes } from './modules/auth/auth.routes';
 import { cartRoutes } from './modules/cart/cart.routes';
 import { categoryRoutes } from './modules/categories/category.routes';
@@ -40,6 +42,8 @@ export function createApp(): Express {
   app.use('/api/v1/cart', cartRoutes);
   app.use('/api/v1/orders/:id/payment', paymentRoutes);
   app.use('/api/v1/orders', orderRoutes);
+  app.use('/api/v1/analytics', analyticsRoutes);
+  app.use('/api/v1/activity-logs', activityRoutes);
 
   app.use(notFound);
   app.use(errorHandler);

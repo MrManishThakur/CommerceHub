@@ -40,6 +40,9 @@ Expected failures throw `AppError`. Anything else is logged and returned as a ge
 | Redis is optional | An outage makes the API slower, not unavailable |
 | One version for the whole product cache | One write clears every affected page; the cost is that unrelated pages reload too |
 | Emails are promised in an outbox | The promise and the change are saved in one transaction, so neither can exist alone |
+| Reports are calculated from orders on request | Running totals would be faster, but could drift from the real orders |
+| Orders store `paidAt` | Reports find paid orders with one small index |
+| Activity is saved in the same transaction as the change | The log cannot miss a change, or show one that was rolled back |
 | Jobs contain only IDs | They act on current data, and Redis holds no tokens or addresses |
 
 ## Background jobs
@@ -70,6 +73,26 @@ MongoDB remembers the work and Redis only delivers it. If Redis is lost, the sch
 
 Upstash's free plan allows 500,000 commands a month and counts each command inside a Lua script. BullMQ polls every 10 seconds while a scheduled job is waiting, so its own scheduler would use the plan up by itself. Our timer looks for work in MongoDB and uses Redis only when there is something to send. `npm run measure:idle` shows the current cost.
 
+## Analytics
+
+- An order counts on the day it was **paid**, in Indian time, even if it is cancelled later. Refunds count on the day the money went back. So numbers for past months never change.
+- Net revenue is revenue minus refunds in the same period. It can be negative.
+- A payment that arrived too late never confirmed its order, so neither it nor its refund is counted.
+- Order totals and refunds are read from MongoDB and cached for 5 minutes. `generatedAt` shows how old a report is.
+- MongoDB groups months with the `Asia/Kolkata` time zone. Grouping in UTC would put sales from the first 5.5 hours of a month in the month before.
+
+## Activity logs
+
+| Logged | Not logged |
+|---|---|
+| Logins, failed logins, reused refresh tokens, password resets | Passwords, tokens, and the email typed at a failed login |
+| Accounts created, changed or deleted | The new name or phone number: only that it changed |
+| Product, stock, order and payment changes | Categories, viewing data, and stock moved by orders (see inventory movements) |
+
+- Changes are logged in their own transaction. Logins change nothing, so a failure to log one is only reported as an error.
+- Records cannot be edited through the API, and are deleted after 180 days.
+- IP addresses are kept only for logins and password resets, and are removed when a customer is deleted.
+
 ## Redis
 
 Redis holds only copies, counters and jobs. Orders, payments, stock and carts always use MongoDB.
@@ -79,6 +102,7 @@ Redis holds only copies, counters and jobs. Orders, payments, stock and carts al
 | `products:version` | Random ID of the current catalog version | 1 day |
 | `products:<version>:id:<id>`, `slug:<slug>` | One active product | 5 minutes |
 | `products:<version>:list:<category>:<sort>:<page>:<limit>` | Pages 1 to 5 of a list | 1 minute |
+| `analytics:<report>:<from>:<to>` | One report | 5 minutes |
 | `bull:jobs:*` | Background jobs | When finished |
 | `rate-limit:<name>:<hash>` | Attempts in this 15-minute window | With the window |
 
@@ -191,8 +215,8 @@ Clients must not send two refresh requests at once: the second would look like t
 | 7 | Orders | Done |
 | 8 | Payments | Done |
 | 9 | Redis | Done |
-| 10 | Background jobs | In review |
-| 11 | Analytics and activity logs | |
+| 10 | Background jobs | Done |
+| 11 | Analytics and activity logs | In review |
 | 12 | Real-time notifications | |
 | 13 | API docs and security review | |
 | 14 | Deployment | |

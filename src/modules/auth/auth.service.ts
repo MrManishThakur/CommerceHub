@@ -7,6 +7,7 @@ import { enqueue } from '../../queues/queue';
 import { AppError } from '../../utils/app-error';
 import { hashPassword, verifyPassword } from '../../utils/password';
 import { createRandomToken, hashToken, signAccessToken } from '../../utils/tokens';
+import { recordActivity, tryRecordActivity } from '../activity-logs/activity.service';
 import * as userRepository from '../users/user.repository';
 import type { RegisterInput } from '../users/user.schema';
 import { createUser, toPublicUser, type PublicUser } from '../users/user.service';
@@ -53,18 +54,29 @@ export async function register(input: RegisterInput): Promise<AuthResult> {
 
 let dummyHash: Promise<string> | undefined;
 
-export async function login({ email, password }: LoginInput): Promise<AuthResult> {
+export async function login({ email, password }: LoginInput, ip?: string): Promise<AuthResult> {
   const user = await userRepository.findUserWithPassword(email);
   // Do the same slow work for unknown emails, so response time does not reveal who has an account.
   const hash = user?.passwordHash ?? (await (dummyHash ??= hashPassword(createRandomToken())));
   const passwordMatches = await verifyPassword(password, hash);
-  if (!user || !passwordMatches) throw new AppError(401, 'Invalid email or password');
-  // Said only after the right password, so it does not reveal accounts to strangers.
-  if (!user.isActive) throw new AppError(403, 'This account is disabled');
-  return startSession(toPublicUser(user));
+  if (!user?.isActive || !passwordMatches) {
+    // Also for unknown emails, so both take equally long. The typed email is not saved.
+    await tryRecordActivity({
+      action: 'user.login_failed',
+      actorId: null,
+      targetId: user?.id ?? null,
+      ip,
+    });
+    // Said only after the right password, so it does not reveal accounts to strangers.
+    if (user && passwordMatches) throw new AppError(403, 'This account is disabled');
+    throw new AppError(401, 'Invalid email or password');
+  }
+  const result = await startSession(toPublicUser(user));
+  await tryRecordActivity({ action: 'user.login', actorId: user.id, targetId: user.id, ip });
+  return result;
 }
 
-export async function refresh(token: string | undefined): Promise<AuthResult> {
+export async function refresh(token: string | undefined, ip?: string): Promise<AuthResult> {
   const invalid = new AppError(401, 'Invalid or expired refresh token');
   const parsed = parseRefreshToken(token);
   if (!parsed) throw invalid;
@@ -80,7 +92,10 @@ export async function refresh(token: string | undefined): Promise<AuthResult> {
     // The session exists but this token is not current: it was already used, so someone has
     // a copy. We cannot tell who is the thief, so end the session for both.
     const userId = await authRepository.deleteSession(sessionId);
-    if (userId) logger.warn({ userId }, 'Old or expired refresh token used, session revoked');
+    if (userId) {
+      logger.warn({ userId }, 'Old or expired refresh token used, session revoked');
+      await tryRecordActivity({ action: 'user.token_reused', actorId: null, targetId: userId, ip });
+    }
     throw invalid;
   }
 
@@ -138,7 +153,10 @@ export async function sendPasswordReset(userId: string): Promise<void> {
   });
 }
 
-export async function resetPassword({ token, password }: ResetPasswordInput): Promise<void> {
+export async function resetPassword(
+  { token, password }: ResetPasswordInput,
+  ip?: string,
+): Promise<void> {
   // Hash first: slow work inside a transaction would hold it open for longer.
   const passwordHash = await hashPassword(password);
   await withTransaction(async (session) => {
@@ -147,5 +165,9 @@ export async function resetPassword({ token, password }: ResetPasswordInput): Pr
     await userRepository.updatePasswordHash(userId, passwordHash, session);
     // Whoever knew the old password must not stay logged in.
     await authRepository.deleteUserSessions(userId, session);
+    await recordActivity(
+      { action: 'user.password_reset', actorId: userId, targetId: userId, ip },
+      session,
+    );
   });
 }

@@ -5,6 +5,11 @@ import { slugify } from './slug';
 export const objectIdSchema = z.string().regex(/^[a-f\d]{24}$/i, 'Must be a valid ID');
 export const idParamsSchema = z.object({ id: objectIdSchema });
 
+/** A real calendar date: 2026-02-30 is rejected. */
+export const daySchema = z.iso
+  .date('Use a date such as 2026-01-31')
+  .regex(/^20/, 'Use a year from 2000 to 2099');
+
 export function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }

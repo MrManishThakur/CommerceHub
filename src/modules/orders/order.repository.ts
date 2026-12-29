@@ -82,7 +82,11 @@ export async function updateOrderStatus(
   return OrderModel.findOneAndUpdate(
     { _id: id, status: from },
     {
-      $set: { status: change.status, reservationExpiresAt: null },
+      $set: {
+        status: change.status,
+        reservationExpiresAt: null,
+        ...(change.status === 'confirmed' && { paidAt: change.at }),
+      },
       $push: { statusHistory: change },
     },
     { session, returnDocument: 'after' },
@@ -107,52 +111,4 @@ export async function findExpiredOrderIds(before: Date): Promise<string[]> {
     .select('_id')
     .lean();
   return orders.map(({ _id }) => _id.toString());
-}
-
-export interface SalesSummary {
-  orders: number;
-  revenuePaise: number;
-  topProducts: { name: string; quantity: number }[];
-}
-
-/** Orders paid in this period, including any that were cancelled later. */
-export async function summarizeSales({ start, end }: { start: Date; end: Date }): Promise<SalesSummary> {
-  const DAY_MS = 24 * 60 * 60 * 1000;
-  const [result] = await OrderModel.aggregate<{
-    totals: { orders: number; revenuePaise: number }[];
-    topProducts: { name: string; quantity: number }[];
-  }>([
-    {
-      $match: {
-        // An order must be paid soon after it is created, so this lets the index do the work.
-        createdAt: { $gte: new Date(start.getTime() - DAY_MS), $lt: end },
-        statusHistory: { $elemMatch: { status: 'confirmed', at: { $gte: start, $lt: end } } },
-      },
-    },
-    {
-      $facet: {
-        totals: [
-          { $group: { _id: null, orders: { $sum: 1 }, revenuePaise: { $sum: '$totalPaise' } } },
-        ],
-        topProducts: [
-          { $unwind: '$items' },
-          {
-            $group: {
-              _id: '$items.productId',
-              name: { $first: '$items.name' },
-              quantity: { $sum: '$items.quantity' },
-            },
-          },
-          { $sort: { quantity: -1, _id: 1 } },
-          { $limit: 5 },
-          { $project: { _id: 0, name: 1, quantity: 1 } },
-        ],
-      },
-    },
-  ]);
-  return {
-    orders: result?.totals[0]?.orders ?? 0,
-    revenuePaise: result?.totals[0]?.revenuePaise ?? 0,
-    topProducts: result?.topProducts ?? [],
-  };
 }

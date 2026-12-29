@@ -2,6 +2,7 @@ import type { ClientSession } from 'mongoose';
 import { withTransaction } from '../../config/database';
 import { getIndiaDate } from '../../utils/india-time';
 import { AppError } from '../../utils/app-error';
+import { recordActivity } from '../activity-logs/activity.service';
 import { addNotification } from '../notifications/outbox';
 import type { InventoryDocument, MovementDocument, MovementType } from './inventory.model';
 import * as inventoryRepository from './inventory.repository';
@@ -90,12 +91,23 @@ export async function adjustStock(
   { quantity, ...details }: AdjustStockInput,
   actorId: string,
 ): Promise<{ inventory: Inventory; movement: Movement }> {
-  return withTransaction((session) =>
-    applyChange(
+  return withTransaction(async (session) => {
+    const result = await applyChange(
       { ...details, productId, type: 'adjustment', available: quantity, reserved: 0, actorId },
       session,
-    ),
-  );
+    );
+    const { available } = result.inventory;
+    await recordActivity(
+      {
+        action: 'stock.adjusted',
+        actorId,
+        targetId: productId,
+        details: { quantity, reason: details.reason, available },
+      },
+      session,
+    );
+    return result;
+  });
 }
 
 // Used by orders and payments. They take a session, so that stock changes in the same
@@ -175,10 +187,25 @@ export async function getInventory(productId: string): Promise<Inventory> {
 export async function setLowStockThreshold(
   productId: string,
   threshold: number,
+  actorId: string,
 ): Promise<Inventory> {
-  const inventory = await inventoryRepository.updateThreshold(productId, threshold);
-  if (!inventory) throw notFound();
-  return toInventory(inventory);
+  return withTransaction(async (session) => {
+    const before = await inventoryRepository.findInventory(productId, session);
+    const inventory = await inventoryRepository.updateThreshold(productId, threshold, session);
+    if (!before || !inventory) throw notFound();
+    if (before.lowStockThreshold !== threshold) {
+      await recordActivity(
+        {
+          action: 'stock.threshold_changed',
+          actorId,
+          targetId: productId,
+          details: { from: before.lowStockThreshold, to: threshold },
+        },
+        session,
+      );
+    }
+    return toInventory(inventory);
+  });
 }
 
 export async function listMovements(

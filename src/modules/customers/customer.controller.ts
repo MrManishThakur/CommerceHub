@@ -1,6 +1,6 @@
 import type { Request, RequestHandler } from 'express';
+import { currentUser } from '../../middleware/auth';
 import { sendSuccess } from '../../utils/api-response';
-import { AppError } from '../../utils/app-error';
 import { idParamsSchema, paginationMeta } from '../../utils/validation';
 import { listCustomersSchema } from '../users/user.schema';
 import {
@@ -13,10 +13,7 @@ import {
 import * as customerService from './customer.service';
 
 /** For /me routes the ID comes only from the verified token, never from the request. */
-function ownId(req: Request): string {
-  if (!req.user) throw new AppError(401, 'Authentication required');
-  return req.user.id;
-}
+const ownId = (req: Request) => currentUser(req).id;
 
 const idParam = (req: Request) => idParamsSchema.parse(req.params).id;
 const addressIdParam = (req: Request) => addressParamsSchema.parse(req.params).addressId;
@@ -27,7 +24,7 @@ export const getMe: RequestHandler = async (req, res) => {
 
 export const updateMe: RequestHandler = async (req, res) => {
   const changes = updateCustomerSchema.parse(req.body);
-  const customer = await customerService.updateCustomer(ownId(req), changes);
+  const customer = await customerService.updateCustomer(ownId(req), changes, ownId(req));
   sendSuccess(res, { customer }, { message: 'Profile updated' });
 };
 
@@ -64,17 +61,18 @@ export const get: RequestHandler = async (req, res) => {
 };
 
 export const create: RequestHandler = async (req, res) => {
-  const customer = await customerService.createCustomer(createCustomerSchema.parse(req.body));
+  const input = createCustomerSchema.parse(req.body);
+  const customer = await customerService.createCustomer(input, currentUser(req).id);
   sendSuccess(res, { customer }, { statusCode: 201, message: 'Customer created' });
 };
 
 export const update: RequestHandler = async (req, res) => {
   const changes = updateCustomerSchema.parse(req.body);
-  const customer = await customerService.updateCustomer(idParam(req), changes);
+  const customer = await customerService.updateCustomer(idParam(req), changes, currentUser(req).id);
   sendSuccess(res, { customer }, { message: 'Customer updated' });
 };
 
 export const remove: RequestHandler = async (req, res) => {
-  await customerService.deleteCustomer(idParam(req));
+  await customerService.deleteCustomer(idParam(req), currentUser(req).id);
   sendSuccess(res, null, { message: 'Customer deleted' });
 };

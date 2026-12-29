@@ -1,6 +1,7 @@
 import { isDuplicateKeyError, withTransaction } from '../../config/database';
 import { AppError } from '../../utils/app-error';
 import { hashPassword } from '../../utils/password';
+import { describeChanges, recordActivity } from '../activity-logs/activity.service';
 import * as authRepository from '../auth/auth.repository';
 import { insertCustomer } from '../customers/customer.repository';
 import type { Role, UserDocument } from './user.model';
@@ -31,16 +32,29 @@ export function toUserDetails(user: UserDocument) {
 
 export type UserDetails = ReturnType<typeof toUserDetails>;
 
-/** A customer always gets a profile too: both are saved, or neither. */
+/**
+ * A customer always gets a profile too: both are saved, or neither. `actorId` is who created
+ * the account: null for the system, and left out when people register themselves.
+ */
 export async function createUser(
   { password, ...profile }: RegisterInput & { phone?: string },
   role: Role,
+  actorId?: string | null,
 ): Promise<PublicUser> {
   const passwordHash = await hashPassword(password);
   try {
     const user = await withTransaction(async (session) => {
       const created = await userRepository.insertUser({ ...profile, passwordHash, role }, session);
       if (role === 'customer') await insertCustomer(created.id, session);
+      await recordActivity(
+        {
+          action: 'user.created',
+          actorId: actorId === undefined ? created.id : actorId,
+          targetId: created.id,
+          details: { role },
+        },
+        session,
+      );
       return created;
     });
     return toPublicUser(user);
@@ -76,7 +90,7 @@ export async function updateUser(
   // Together with lockActiveAdmin, this guarantees that one active admin always remains.
   if (id === actorId) throw new AppError(409, 'You cannot change your own role or status');
 
-  const updated = await withTransaction(async (session) => {
+  return withTransaction(async (session) => {
     if (!(await userRepository.lockActiveAdmin(actorId, session))) {
       throw new AppError(403, 'You do not have permission to do this');
     }
@@ -86,14 +100,19 @@ export async function updateUser(
       throw new AppError(409, 'A customer account cannot become a staff account');
     }
     if (changes.isActive === false) await authRepository.deleteUserSessions(id, session);
-    return userRepository.updateUser(id, changes, session);
+    const updated = await userRepository.updateUser(id, changes, session);
+    const after = toUserDetails(updated!); // read in the same transaction, so it exists
+    const details = describeChanges(toUserDetails(user), after, { show: ['role', 'isActive'] });
+    if (details) {
+      await recordActivity({ action: 'user.updated', actorId, targetId: id, details }, session);
+    }
+    return after;
   });
-  return toUserDetails(updated!); // it was read in the same transaction, so it exists
 }
 
 /** Safe to run repeatedly: does nothing once any admin exists. */
 export async function seedAdmin(input: RegisterInput): Promise<'created' | 'exists'> {
   if (await userRepository.adminExists()) return 'exists';
-  await createUser(input, 'admin');
+  await createUser(input, 'admin', null);
   return 'created';
 }

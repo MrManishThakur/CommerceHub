@@ -69,8 +69,11 @@ export async function findActiveEmailsByRole(roles: Role[]): Promise<string[]> {
   return users.map(({ email }) => email);
 }
 
-export async function findCustomerUser(id: string): Promise<UserDocument | null> {
-  return UserModel.findOne({ _id: id, role: 'customer' });
+export async function findCustomerUser(
+  id: string,
+  session: ClientSession | null = null,
+): Promise<UserDocument | null> {
+  return UserModel.findOne({ _id: id, role: 'customer' }).session(session);
 }
 
 /**
@@ -97,8 +100,10 @@ export async function updateUser(
 export async function updateCustomerUser(
   id: string,
   changes: { name?: string; phone?: string | null },
+  session: ClientSession,
 ): Promise<UserDocument | null> {
   return UserModel.findOneAndUpdate({ _id: id, role: 'customer' }, changes, {
+    session,
     returnDocument: 'after',
   });
 }

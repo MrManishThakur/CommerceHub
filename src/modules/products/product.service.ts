@@ -3,6 +3,7 @@ import { rejectDuplicates, withTransaction } from '../../config/database';
 import { AppError } from '../../utils/app-error';
 import { isStaff, type AuthUser } from '../../utils/tokens';
 import { resolveSlug } from '../../utils/validation';
+import { describeChanges, recordActivity } from '../activity-logs/activity.service';
 import { findSubtreeIds, lockCategory } from '../categories/category.repository';
 import { deleteUnreservedInventory, insertInventory } from '../inventory/inventory.repository';
 import { cached, invalidateProductCache } from './product.cache';
@@ -94,58 +95,101 @@ async function requireCategory(id: string, session: ClientSession): Promise<void
 }
 
 /** Also creates the product's inventory record, with no stock. */
-export async function createProduct(input: CreateProductInput): Promise<Product> {
+export async function createProduct(input: CreateProductInput, actorId: string): Promise<Product> {
   const fields = { ...input, slug: resolveSlug(input.name, input.slug) };
   const product = await rejectDuplicates(() =>
     withTransaction(async (session) => {
       await requireCategory(fields.categoryId, session);
       const created = await productRepository.insertProduct(fields, session);
       await insertInventory(created.id, session);
+      const { name, sku, pricePaise } = created;
+      await recordActivity(
+        {
+          action: 'product.created',
+          actorId,
+          targetId: created.id,
+          details: { name, sku, pricePaise },
+        },
+        session,
+      );
       return created;
     }),
   );
   return toProduct(product);
 }
 
+/** Runs one change to a product and records which fields it changed. */
+async function changeProduct(
+  id: string,
+  actorId: string,
+  session: ClientSession,
+  change: () => Promise<ProductDocument | null>,
+): Promise<Product> {
+  const before = await productRepository.findProductById(id, session);
+  if (!before) throw notFound();
+  const updated = await change();
+  if (!updated) throw new AppError(409, 'Choose a category before activating this product');
+
+  const product = toProduct(updated);
+  const details = describeChanges(toProduct(before), product, {
+    show: ['name', 'slug', 'sku', 'pricePaise', 'categoryId', 'isActive'],
+    hide: ['description'],
+  });
+  if (details) {
+    await recordActivity({ action: 'product.updated', actorId, targetId: id, details }, session);
+  }
+  return product;
+}
+
 /** Renaming keeps the slug, so existing links keep working. */
-export async function updateProduct(id: string, changes: UpdateProductInput): Promise<Product> {
+export async function updateProduct(
+  id: string,
+  changes: UpdateProductInput,
+  actorId: string,
+): Promise<Product> {
   const product = await rejectDuplicates(() =>
     withTransaction(async (session) => {
       if (changes.categoryId) await requireCategory(changes.categoryId, session);
-      return productRepository.updateProduct(id, changes, session);
+      return changeProduct(id, actorId, session, () =>
+        productRepository.updateProduct(id, changes, session),
+      );
     }),
   );
-  if (!product) throw notFound();
   await invalidateProductCache();
-  return toProduct(product);
+  return product;
 }
 
-export async function setProductStatus(id: string, isActive: boolean): Promise<Product> {
-  const product = isActive
-    ? await productRepository.activateProduct(id)
-    : await productRepository.deactivateProduct(id);
-  if (product) {
-    await invalidateProductCache();
-    return toProduct(product);
-  }
-  if (isActive && (await productRepository.findProductById(id))) {
-    throw new AppError(409, 'Choose a category before activating this product');
-  }
-  throw notFound();
+export async function setProductStatus(
+  id: string,
+  isActive: boolean,
+  actorId: string,
+): Promise<Product> {
+  const product = await withTransaction((session) =>
+    changeProduct(id, actorId, session, () =>
+      isActive
+        ? productRepository.activateProduct(id, session)
+        : productRepository.deactivateProduct(id, session),
+    ),
+  );
+  await invalidateProductCache();
+  return product;
 }
 
 /** Stock movements are kept as a permanent record. */
-export async function deleteProduct(id: string): Promise<void> {
-  const deleted = await withTransaction(async (session) => {
-    if (!(await productRepository.deleteInactiveProduct(id, session))) return false;
+export async function deleteProduct(id: string, actorId: string): Promise<void> {
+  await withTransaction(async (session) => {
+    const product = await productRepository.findProductById(id, session);
+    if (!product) throw notFound();
+    if (!(await productRepository.deleteInactiveProduct(id, session))) {
+      throw new AppError(409, 'Deactivate the product before deleting it');
+    }
     if (!(await deleteUnreservedInventory(id, session))) {
       throw new AppError(409, 'This product has stock reserved for orders');
     }
-    return true;
+    const { name, sku } = product;
+    await recordActivity(
+      { action: 'product.deleted', actorId, targetId: id, details: { name, sku } },
+      session,
+    );
   });
-  if (deleted) return;
-  if (await productRepository.findProductById(id)) {
-    throw new AppError(409, 'Deactivate the product before deleting it');
-  }
-  throw notFound();
 }

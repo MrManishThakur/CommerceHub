@@ -43,17 +43,21 @@ export async function recordCapture(
   );
 }
 
-/** Ignored once the order is paid, because webhooks can arrive in the wrong order. */
+/**
+ * Ignored once the order is paid, because webhooks can arrive in the wrong order. Returns
+ * the order ID when it was saved.
+ */
 export async function recordFailedAttempt(
   razorpayOrderId: string,
   reason: string,
   session: ClientSession,
-): Promise<void> {
-  await PaymentModel.updateOne(
+): Promise<string | null> {
+  const payment = await PaymentModel.findOneAndUpdate(
     { razorpayOrderId, status: 'created' },
     { lastFailure: reason },
     { session },
   );
+  return payment && payment.id;
 }
 
 /** Order IDs of refunds that Razorpay has not accepted yet, oldest first. */
@@ -85,14 +89,15 @@ const REFUND_STATUS = {
 /**
  * Saves a refund result. "processed" always wins, because the money has gone back, even if
  * it was refunded by hand in the dashboard. Other results apply only to the current refund.
+ * Returns false when there was nothing to change, such as for a repeated webhook.
  */
 export async function recordRefund(
   orderId: string,
   razorpayRefundId: string,
   result: keyof typeof REFUND_STATUS,
-  session: ClientSession | null = null,
-): Promise<void> {
-  await PaymentModel.updateOne(
+  session: ClientSession,
+): Promise<boolean> {
+  const saved = await PaymentModel.updateOne(
     {
       _id: orderId,
       ...(result === 'processed'
@@ -100,16 +105,23 @@ export async function recordRefund(
         : { status: 'refund_pending', razorpayRefundId: { $in: [null, razorpayRefundId] } }),
     },
     {
-      $set: { status: REFUND_STATUS[result], razorpayRefundId },
+      $set: {
+        status: REFUND_STATUS[result],
+        razorpayRefundId,
+        ...(result === 'processed' && { refundedAt: new Date() }),
+      },
       $inc: { refundAttempt: result === 'failed' ? 1 : 0 },
     },
-  ).session(session);
+    { session },
+  );
+  return saved.matchedCount === 1;
 }
 
-export async function reopenFailedRefund(orderId: string): Promise<void> {
+export async function reopenFailedRefund(orderId: string, session: ClientSession): Promise<void> {
   await PaymentModel.updateOne(
     { _id: orderId, status: 'refund_failed' },
     { status: 'refund_pending', razorpayRefundId: null },
+    { session },
   );
 }
 

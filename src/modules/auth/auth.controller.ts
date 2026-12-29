@@ -37,11 +37,12 @@ export const register: RequestHandler = async (req, res) => {
 };
 
 export const login: RequestHandler = async (req, res) => {
-  sendAuthResult(res, await authService.login(loginSchema.parse(req.body)), 200, 'Logged in');
+  const result = await authService.login(loginSchema.parse(req.body), req.ip);
+  sendAuthResult(res, result, 200, 'Logged in');
 };
 
 export const refresh: RequestHandler = async (req, res) => {
-  const result = await authService.refresh(readRefreshCookie(req.cookies));
+  const result = await authService.refresh(readRefreshCookie(req.cookies), req.ip);
   sendAuthResult(res, result, 200, 'Token refreshed');
 };
 
@@ -66,7 +67,7 @@ export const forgotPassword: RequestHandler = (req, res) => {
 };
 
 export const resetPassword: RequestHandler = async (req, res) => {
-  await authService.resetPassword(resetPasswordSchema.parse(req.body));
+  await authService.resetPassword(resetPasswordSchema.parse(req.body), req.ip);
   res.clearCookie(REFRESH_COOKIE, cookieOptions);
   sendSuccess(res, null, { message: 'Password changed. Please log in again.' });
 };

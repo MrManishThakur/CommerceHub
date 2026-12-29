@@ -2,6 +2,8 @@ import { withTransaction } from '../../config/database';
 import { logger } from '../../config/logger';
 import { AppError } from '../../utils/app-error';
 import { createRandomToken } from '../../utils/tokens';
+import { removeIpAddresses } from '../activity-logs/activity.repository';
+import { describeChanges, recordActivity } from '../activity-logs/activity.service';
 import * as authRepository from '../auth/auth.repository';
 import { requestPasswordReset } from '../auth/auth.service';
 import { deleteCart } from '../cart/cart.repository';
@@ -55,8 +57,12 @@ export async function listCustomers(search: Omit<ListUsersInput, 'role'>) {
 }
 
 /** Staff never choose the password. The customer sets one from the emailed link. */
-export async function createCustomer(input: CreateCustomerInput): Promise<CustomerDetails> {
-  const { id } = await createUser({ ...input, password: createRandomToken() }, 'customer');
+export async function createCustomer(
+  input: CreateCustomerInput,
+  actorId: string,
+): Promise<CustomerDetails> {
+  const user = { ...input, password: createRandomToken() };
+  const { id } = await createUser(user, 'customer', actorId);
   requestPasswordReset(input.email).catch((err: unknown) => {
     logger.error({ err }, 'Could not send the set-password email');
   });
@@ -66,8 +72,19 @@ export async function createCustomer(input: CreateCustomerInput): Promise<Custom
 export async function updateCustomer(
   id: string,
   changes: UpdateCustomerInput,
+  actorId: string,
 ): Promise<CustomerDetails> {
-  if (!(await userRepository.updateCustomerUser(id, changes))) throw customerNotFound();
+  await withTransaction(async (session) => {
+    const before = await userRepository.findCustomerUser(id, session);
+    const after = await userRepository.updateCustomerUser(id, changes, session);
+    if (!before || !after) throw customerNotFound();
+    const details = describeChanges(toUserDetails(before), toUserDetails(after), {
+      hide: ['name', 'phone'],
+    });
+    if (details) {
+      await recordActivity({ action: 'customer.updated', actorId, targetId: id, details }, session);
+    }
+  });
   return getCustomer(id);
 }
 
@@ -75,7 +92,7 @@ export async function updateCustomer(
  * Removes the account for good. Finished orders stay, including their shipping address,
  * as sales records. To only block access, disable the account instead.
  */
-export async function deleteCustomer(id: string): Promise<void> {
+export async function deleteCustomer(id: string, actorId: string): Promise<void> {
   await withTransaction(async (session) => {
     if (!(await userRepository.deleteCustomerUser(id, session))) throw customerNotFound();
     // Checkout locks the cart, so deleting it here conflicts with a checkout in progress.
@@ -86,6 +103,8 @@ export async function deleteCustomer(id: string): Promise<void> {
     await customerRepository.deleteCustomer(id, session);
     await authRepository.deleteUserSessions(id, session);
     await authRepository.deletePasswordReset(id, session);
+    await removeIpAddresses(id, session);
+    await recordActivity({ action: 'customer.deleted', actorId, targetId: id }, session);
   });
 }
 

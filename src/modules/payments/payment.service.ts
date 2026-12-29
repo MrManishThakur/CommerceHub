@@ -4,13 +4,14 @@ import { isDuplicateKeyError, withTransaction } from '../../config/database';
 import { logger } from '../../config/logger';
 import { AppError } from '../../utils/app-error';
 import { hashToken, isStaff, type AuthUser } from '../../utils/tokens';
+import { recordActivity } from '../activity-logs/activity.service';
 import { findOrder } from '../orders/order.repository';
 import { settlePayment } from '../orders/order.service';
 import type { PaymentDocument } from './payment.model';
 import * as paymentRepository from './payment.repository';
 import { webhookPayloads, webhookSchema, type VerifyPaymentInput } from './payment.schema';
 import * as razorpay from './razorpay.client';
-import { startRefund } from './refund.service';
+import { saveRefundResult, startRefund } from './refund.service';
 
 function toPayment(payment: PaymentDocument) {
   return {
@@ -116,6 +117,15 @@ async function applyCapture(
     return null;
   }
 
+  await recordActivity(
+    {
+      action: 'payment.captured',
+      actorId: null,
+      targetId: orderId,
+      details: { razorpayPaymentId: captured.id, amountPaise: captured.amount },
+    },
+    session,
+  );
   const order = await findOrder(orderId, undefined, session);
   if (order?.status === 'pending') {
     // Even past the time limit: a pending order still holds its stock.
@@ -125,6 +135,10 @@ async function applyCapture(
   }
   // Cancelled or expired before the money arrived. The stock may be gone, so give it back.
   await paymentRepository.recordCapture(orderId, captured.id, 'refund_pending', session);
+  await recordActivity(
+    { action: 'payment.refund_requested', actorId: null, targetId: orderId },
+    session,
+  );
   return orderId;
 }
 
@@ -195,7 +209,17 @@ async function applyEvent(
     const { entity } = webhookPayloads[event].parse(payload).payment;
     if (entity.order_id) {
       const reason = entity.error_description ?? 'Payment failed';
-      await paymentRepository.recordFailedAttempt(entity.order_id, reason, session);
+      const orderId = await paymentRepository.recordFailedAttempt(
+        entity.order_id,
+        reason,
+        session,
+      );
+      if (orderId) {
+        await recordActivity(
+          { action: 'payment.failed', actorId: null, targetId: orderId, details: { reason } },
+          session,
+        );
+      }
     }
     return null;
   }
@@ -210,7 +234,7 @@ async function applyEvent(
     logger.warn({ orderId: payment.id }, 'Partial refund ignored: we only make full refunds');
     return null;
   }
-  const result = event === 'refund.processed' ? 'processed' : 'failed';
-  await paymentRepository.recordRefund(payment.id, refund.id, result, session);
+  const status = event === 'refund.processed' ? 'processed' : 'failed';
+  await saveRefundResult(payment.id, { id: refund.id, status }, session);
   return null;
 }

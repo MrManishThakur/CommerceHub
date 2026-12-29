@@ -4,6 +4,7 @@ import { withTransaction } from '../../config/database';
 import { logger } from '../../config/logger';
 import { AppError } from '../../utils/app-error';
 import { hashToken, isStaff, type AuthUser } from '../../utils/tokens';
+import { recordActivity } from '../activity-logs/activity.service';
 import { lockCart, saveCartItems } from '../cart/cart.repository';
 import { buildCartView, type CartItem, type CartView } from '../cart/cart.view';
 import { findCustomer } from '../customers/customer.repository';
@@ -174,6 +175,15 @@ export async function checkout(
       session,
     );
     await saveCartItems(customer.id, [], session);
+    await recordActivity(
+      {
+        action: 'order.created',
+        actorId: customer.id,
+        targetId: order.id,
+        details: { orderNumber: order.orderNumber, totalPaise: order.totalPaise },
+      },
+      session,
+    );
     return { order: toOrder(order, customer), isNew: true };
   });
 }
@@ -181,8 +191,8 @@ export async function checkout(
 const STOCK_EFFECTS = { commit: commitStock, release: releaseStock, return: returnStock };
 
 /**
- * The only function that changes an order's status. Moves the stock and promises the
- * customer an email in the same transaction.
+ * The only function that changes an order's status. Moves the stock, promises the customer
+ * an email and records the activity in the same transaction.
  */
 async function changeStatus(
   order: OrderDocument,
@@ -213,6 +223,15 @@ async function changeStatus(
       session,
     );
   }
+  await recordActivity(
+    {
+      action: 'order.status_changed',
+      actorId,
+      targetId: order.id,
+      details: { orderNumber: order.orderNumber, from: order.status, to: status },
+    },
+    session,
+  );
   return updated;
 }
 
@@ -280,6 +299,12 @@ export async function cancelOrder(
     );
     // Saved with the cancellation, so a crash after this point cannot lose the refund.
     const needsRefund = await requestRefund(order.id, session);
+    if (needsRefund) {
+      await recordActivity(
+        { action: 'payment.refund_requested', actorId: actor.id, targetId: order.id },
+        session,
+      );
+    }
     return { order: toOrder(updated, actor), needsRefund };
   });
   if (needsRefund) startRefund(orderId);

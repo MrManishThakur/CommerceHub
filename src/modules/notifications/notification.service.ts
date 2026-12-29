@@ -2,9 +2,10 @@ import { env } from '../../config/env';
 import { sendEmail } from '../../config/mailer';
 import { formatIndiaDate, getIndiaDayRange } from '../../utils/india-time';
 import { formatRupees } from '../../utils/money';
+import { findTopProducts, sumPaidOrders } from '../analytics/analytics.repository';
 import { findCartItems } from '../cart/cart.repository';
 import { findInventory } from '../inventory/inventory.repository';
-import { findOrder, summarizeSales } from '../orders/order.repository';
+import { findOrder } from '../orders/order.repository';
 import { findProductById, findProductsByIds } from '../products/product.repository';
 import { findActiveEmailsByRole, findUserById } from '../users/user.repository';
 import type { NotificationDocument } from './notification.model';
@@ -78,14 +79,18 @@ async function buildCartReminder(customerId: string): Promise<Message | null> {
 }
 
 async function buildSalesReport(date: string): Promise<Message> {
-  const { orders, revenuePaise, topProducts } = await summarizeSales(getIndiaDayRange(date));
+  const period = getIndiaDayRange(date);
+  const [paid, topProducts] = await Promise.all([
+    sumPaidOrders(period),
+    findTopProducts(period, 5),
+  ]);
   const top = topProducts.map(({ name, quantity }) => `- ${name}: ${quantity} sold`);
   return {
     to: await findActiveEmailsByRole(['admin', 'manager']),
     subject: `Sales report for ${formatIndiaDate(date)}`,
     text: [
-      `Orders paid: ${orders}`,
-      `Sales: ${formatRupees(revenuePaise)} (before refunds)`,
+      `Orders paid: ${paid.count}`,
+      `Sales: ${formatRupees(paid.amountPaise)} (before refunds)`,
       ...(top.length ? ['', 'Top products:', ...top] : []),
     ].join('\n'),
   };

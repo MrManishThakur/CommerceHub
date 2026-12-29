@@ -1,4 +1,5 @@
 import type { RequestHandler } from 'express';
+import { currentUser } from '../../middleware/auth';
 import { sendSuccess } from '../../utils/api-response';
 import { idParamsSchema, paginationMeta } from '../../utils/validation';
 import {
@@ -27,25 +28,27 @@ export const getBySlug: RequestHandler = async (req, res) => {
 };
 
 export const create: RequestHandler = async (req, res) => {
-  const product = await productService.createProduct(createProductSchema.parse(req.body));
+  const input = createProductSchema.parse(req.body);
+  const product = await productService.createProduct(input, currentUser(req).id);
   sendSuccess(res, { product }, { statusCode: 201, message: 'Product created' });
 };
 
 export const update: RequestHandler = async (req, res) => {
   const { id } = idParamsSchema.parse(req.params);
-  const product = await productService.updateProduct(id, updateProductSchema.parse(req.body));
+  const changes = updateProductSchema.parse(req.body);
+  const product = await productService.updateProduct(id, changes, currentUser(req).id);
   sendSuccess(res, { product }, { message: 'Product updated' });
 };
 
 export const setStatus: RequestHandler = async (req, res) => {
   const { id } = idParamsSchema.parse(req.params);
   const { isActive } = productStatusSchema.parse(req.body);
-  const product = await productService.setProductStatus(id, isActive);
+  const product = await productService.setProductStatus(id, isActive, currentUser(req).id);
   sendSuccess(res, { product }, { message: isActive ? 'Product activated' : 'Product deactivated' });
 };
 
 export const remove: RequestHandler = async (req, res) => {
   const { id } = idParamsSchema.parse(req.params);
-  await productService.deleteProduct(id);
+  await productService.deleteProduct(id, currentUser(req).id);
   sendSuccess(res, null, { message: 'Product deleted' });
 };

@@ -1,6 +1,6 @@
 import type { Request, RequestHandler } from 'express';
+import { currentUser } from '../../middleware/auth';
 import { sendSuccess } from '../../utils/api-response';
-import { AppError } from '../../utils/app-error';
 import { paginationMeta, paginationSchema } from '../../utils/validation';
 import {
   adjustStockSchema,
@@ -26,14 +26,14 @@ export const updateSettings: RequestHandler = async (req, res) => {
   const inventory = await inventoryService.setLowStockThreshold(
     productIdParam(req),
     lowStockThreshold,
+    currentUser(req).id,
   );
   sendSuccess(res, { inventory }, { message: 'Inventory settings updated' });
 };
 
 export const adjust: RequestHandler = async (req, res) => {
-  if (!req.user) throw new AppError(401, 'Authentication required');
   const input = adjustStockSchema.parse(req.body);
-  const result = await inventoryService.adjustStock(productIdParam(req), input, req.user.id);
+  const result = await inventoryService.adjustStock(productIdParam(req), input, currentUser(req).id);
   sendSuccess(res, result, { statusCode: 201, message: 'Stock adjusted' });
 };
 

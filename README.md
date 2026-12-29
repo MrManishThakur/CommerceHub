@@ -2,7 +2,7 @@
 
 E-commerce management and order processing backend built with Node.js, Express 5, TypeScript, MongoDB and Redis.
 
-**Status:** Phase 10 of 15 (background jobs). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+**Status:** Phase 11 of 15 (analytics and activity logs). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Run locally
 
@@ -63,9 +63,15 @@ Without Docker, skip the `docker compose` line and set `MONGODB_URI` in `.env` t
 | `POST /api/v1/orders/:id/payment/verify` | Check a payment after Razorpay's window closes (customer) |
 | `GET /api/v1/orders/:id/payment` | Payment status (owner, staff, manager, admin) |
 | `POST /api/v1/orders/:id/payment/refund` | Retry a refund that failed or is stuck (manager, admin) |
+| `GET /api/v1/analytics/summary` | Orders paid, revenue, average order value and refunds: `from`, `to` (staff, manager, admin) |
+| `GET /api/v1/analytics/monthly-sales` | The same per month: `from`, `to`, such as `2026-01` (staff, manager, admin) |
+| `GET /api/v1/analytics/top-products` | Most units sold: `from`, `to`, `limit` (staff, manager, admin) |
+| `GET /api/v1/activity-logs` | Who did what: `action`, `actorId`, `targetId`, `from`, `to`, `page`, `limit` (admin) |
 | `POST /api/v1/webhooks/razorpay` | Signed events from Razorpay |
 
 Prices are whole paise: `49900` means ₹499.00. Guests and customers see only active products.
+
+Report dates are days in India, such as `2026-01-31`, and both ends are included. Staff see quantities but no amounts of money.
 
 Send the access token as `Authorization: Bearer <token>`. The refresh token is an `HttpOnly` cookie.
 

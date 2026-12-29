@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { logger } from '../../config/logger';
 import { isRedisEnabled, tryRedis } from '../../config/redis';
+import { remember } from '../../utils/cache';
 
 /**
  * Every cached entry has the catalog's current version in its key:
@@ -39,10 +39,7 @@ async function getVersion(): Promise<string | null> {
   });
 }
 
-/**
- * Returns the cached value, or loads and caches it. Without Redis it only loads.
- * `T` must survive JSON unchanged, so it cannot contain a Date.
- */
+/** Like `remember`, but forgets everything when a product changes. */
 export async function cached<T extends object>(
   name: string,
   ttlSeconds: number,
@@ -51,16 +48,5 @@ export async function cached<T extends object>(
   // Read before loading. If a change lands in between, we save under a dead version.
   const version = await getVersion();
   if (!version) return load();
-
-  const key = `products:${version}:${name}`;
-  const hit = await tryRedis(async (redis) => {
-    const json = await redis.get(key);
-    return json === null ? null : (JSON.parse(json) as T);
-  });
-  logger.debug({ name, hit: hit !== null }, 'Product cache');
-  if (hit) return hit;
-
-  const value = await load();
-  await tryRedis((redis) => redis.set(key, JSON.stringify(value), 'EX', ttlSeconds));
-  return value;
+  return remember(`products:${version}:${name}`, ttlSeconds, load);
 }

@@ -423,10 +423,7 @@ describe('low stock', () => {
 describe('daily sales report', () => {
   it('counts exactly the orders paid on that day in India', async () => {
     const paidAt = (at: string, status: OrderStatus = 'confirmed') =>
-      addOrder(status, {
-        createdAt: new Date(at),
-        statusHistory: [{ status: 'confirmed', at: new Date(at) }],
-      });
+      addOrder(status, { paidAt: new Date(at) });
     await paidAt('2026-03-09T18:29:59.999Z'); // one moment before 10 March in India
     await paidAt('2026-03-09T18:30:00Z');
     await paidAt('2026-03-10T12:00:00Z', 'cancelled'); // paid first, cancelled later

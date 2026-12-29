@@ -101,11 +101,12 @@ export async function findMovements(
 export async function updateThreshold(
   productId: string,
   lowStockThreshold: number,
+  session: ClientSession,
 ): Promise<InventoryDocument | null> {
   return InventoryModel.findOneAndUpdate(
     { _id: productId },
     { lowStockThreshold },
-    { returnDocument: 'after' },
+    { session, returnDocument: 'after' },
   );
 }
 

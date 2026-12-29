@@ -49,6 +49,8 @@ const orderSchema = new Schema(
     shippingAddress: { type: shippingAddressSchema, required: true },
     status: { type: String, enum: ORDER_STATUSES, required: true, default: 'pending' },
     statusHistory: { type: [statusChangeSchema], required: true },
+    /** When the payment was confirmed. Never removed, not even by a later cancellation. */
+    paidAt: { type: Date },
     /** When the stock held for an unpaid order may be released. null once it is settled. */
     reservationExpiresAt: { type: Date, default: null },
     idempotencyKey: { type: String, required: true },
@@ -62,6 +64,9 @@ orderSchema.index({ customerId: 1, idempotencyKey: 1 }, { unique: true });
 orderSchema.index({ customerId: 1, createdAt: -1, _id: -1 });
 orderSchema.index({ status: 1, createdAt: -1, _id: -1 });
 orderSchema.index({ createdAt: -1, _id: -1 });
+
+// Sparse: orders that were never paid are left out.
+orderSchema.index({ paidAt: 1 }, { sparse: true });
 
 // Only unpaid orders are in this index, so it stays small.
 orderSchema.index({ reservationExpiresAt: 1 }, { partialFilterExpression: { status: 'pending' } });

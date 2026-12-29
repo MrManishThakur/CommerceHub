@@ -30,7 +30,7 @@ export const verify: RequestHandler = async (req, res) => {
 };
 
 export const refund: RequestHandler = async (req, res) => {
-  await retryRefund(idParam(req));
+  await retryRefund(idParam(req), userOf(req).id);
   const payment = await paymentService.getPayment(idParam(req), userOf(req));
   sendSuccess(res, { payment }, { message: 'Refund sent' });
 };

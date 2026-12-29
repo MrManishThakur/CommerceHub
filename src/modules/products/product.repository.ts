@@ -101,19 +101,25 @@ export async function updateProduct(
 }
 
 /** Activates only a product that has a category, checked and written in one step. */
-export async function activateProduct(id: string): Promise<ProductDocument | null> {
+export async function activateProduct(
+  id: string,
+  session: ClientSession,
+): Promise<ProductDocument | null> {
   return ProductModel.findOneAndUpdate(
     { _id: id, categoryId: { $ne: null } },
     { isActive: true },
-    { returnDocument: 'after' },
+    { session, returnDocument: 'after' },
   );
 }
 
-export async function deactivateProduct(id: string): Promise<ProductDocument | null> {
+export async function deactivateProduct(
+  id: string,
+  session: ClientSession,
+): Promise<ProductDocument | null> {
   return ProductModel.findOneAndUpdate(
     { _id: id },
     { isActive: false },
-    { returnDocument: 'after' },
+    { session, returnDocument: 'after' },
   );
 }
 

@@ -20,6 +20,8 @@ const paymentSchema = new Schema(
     razorpayOrderId: { type: String, required: true, unique: true },
     razorpayPaymentId: { type: String, default: null, index: true },
     razorpayRefundId: { type: String, default: null },
+    /** When Razorpay confirmed that the money went back. */
+    refundedAt: { type: Date },
     /** Part of the refund's idempotency key. Goes up only when a refund has really failed. */
     refundAttempt: { type: Number, default: 1 },
     /** Why the latest payment attempt failed. The customer may still try again. */
@@ -29,6 +31,8 @@ const paymentSchema = new Schema(
 );
 
 paymentSchema.index({ updatedAt: 1 }, { partialFilterExpression: { status: 'refund_pending' } });
+
+paymentSchema.index({ refundedAt: 1 }, { sparse: true });
 
 /** Webhooks already handled. Razorpay retries for 24 hours, so 30 days is more than enough. */
 const webhookEventSchema = new Schema({
