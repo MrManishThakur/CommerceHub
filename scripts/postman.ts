@@ -10,7 +10,7 @@ interface Request {
   body?: object;
   /** Runs before the request. */
   before?: string[];
-  /** Runs after the response. `data` is the response's data. */
+  /** Runs after the response. `result` is the response's data. */
   after?: string[];
 }
 
@@ -52,7 +52,7 @@ function toItem({ name, method, path, token, headers = {}, body, before, after }
 
 const expectStatus = (...codes: number[]) => [
   `pm.test('Status is ${codes.join(' or ')}', () => pm.expect(pm.response.code).to.be.oneOf([${codes.join(', ')}]));`,
-  'const { data } = pm.response.json();',
+  'const { data: result } = pm.response.json(); // Postman already uses the name "data"',
 ];
 const save = (name: string, value: string) => `pm.collectionVariables.set('${name}', ${value});`;
 const check = (title: string, code: string) => `pm.test('${title}', () => ${code});`;
@@ -82,7 +82,7 @@ const purchaseFlow: Request[] = [
     path: '/auth/login',
     body: { email: '{{adminEmail}}', password: '{{adminPassword}}' },
     before: [save('run', 'Date.now().toString()')],
-    after: [...expectStatus(200), save('adminToken', 'data.accessToken')],
+    after: [...expectStatus(200), save('adminToken', 'result.accessToken')],
   },
   {
     name: 'Create a category',
@@ -90,7 +90,7 @@ const purchaseFlow: Request[] = [
     path: '/categories',
     token: 'adminToken',
     body: { name: 'Kitchen {{run}}' },
-    after: [...expectStatus(201), save('categoryId', 'data.category.id')],
+    after: [...expectStatus(201), save('categoryId', 'result.category.id')],
   },
   {
     name: 'Create a product',
@@ -105,8 +105,8 @@ const purchaseFlow: Request[] = [
     },
     after: [
       ...expectStatus(201),
-      save('productId', 'data.product.id'),
-      check('It starts inactive', 'pm.expect(data.product.isActive).to.eql(false)'),
+      save('productId', 'result.product.id'),
+      check('It starts inactive', 'pm.expect(result.product.isActive).to.eql(false)'),
     ],
   },
   {
@@ -134,7 +134,7 @@ const purchaseFlow: Request[] = [
       email: 'asha.{{run}}@example.com',
       password: 'demo-only-{{run}}',
     },
-    after: [...expectStatus(201), save('customerToken', 'data.accessToken')],
+    after: [...expectStatus(201), save('customerToken', 'result.accessToken')],
   },
   {
     name: 'A customer cannot create products (403)',
@@ -150,13 +150,13 @@ const purchaseFlow: Request[] = [
     path: '/customers/me/addresses',
     token: 'customerToken',
     body: address,
-    after: [...expectStatus(201), save('addressId', 'data.addresses[0].id')],
+    after: [...expectStatus(201), save('addressId', 'result.addresses[0].id')],
   },
   {
     name: 'Find the product without a login',
     method: 'get',
     path: '/products?categoryId={{categoryId}}',
-    after: [...expectStatus(200), check('It is listed', 'pm.expect(data.products).to.have.length(1)')],
+    after: [...expectStatus(200), check('It is listed', 'pm.expect(result.products).to.have.length(1)')],
   },
   {
     name: 'Add it to the cart',
@@ -166,14 +166,14 @@ const purchaseFlow: Request[] = [
     body: { productId: '{{productId}}', quantity: 2 },
     after: [
       ...expectStatus(200),
-      save('total', 'data.cart.subtotalPaise'),
+      save('total', 'result.cart.subtotalPaise'),
       save('checkoutKey', "pm.variables.replaceIn('{{$guid}}')"),
     ],
   },
   {
     ...checkoutRequest,
     name: 'Check out',
-    after: [...expectStatus(201), save('orderId', 'data.order.id')],
+    after: [...expectStatus(201), save('orderId', 'result.order.id')],
   },
   {
     ...checkoutRequest,
@@ -182,7 +182,7 @@ const purchaseFlow: Request[] = [
       ...expectStatus(200),
       check(
         'It is the same order',
-        "pm.expect(data.order.id).to.eql(pm.collectionVariables.get('orderId'))",
+        "pm.expect(result.order.id).to.eql(pm.collectionVariables.get('orderId'))",
       ),
     ],
   },
@@ -202,7 +202,7 @@ const purchaseFlow: Request[] = [
       ...expectStatus(200),
       check(
         '8 available, 2 reserved',
-        'pm.expect([data.inventory.available, data.inventory.reserved]).to.eql([8, 2])',
+        'pm.expect([result.inventory.available, result.inventory.reserved]).to.eql([8, 2])',
       ),
     ],
   },
@@ -223,7 +223,7 @@ const purchaseFlow: Request[] = [
       ...expectStatus(200),
       check(
         '10 available, 0 reserved',
-        'pm.expect([data.inventory.available, data.inventory.reserved]).to.eql([10, 0])',
+        'pm.expect([result.inventory.available, result.inventory.reserved]).to.eql([10, 0])',
       ),
     ],
   },
@@ -243,7 +243,7 @@ const purchaseFlow: Request[] = [
       ...expectStatus(200),
       check(
         'Created, then cancelled',
-        "pm.expect(data.activities.map((a) => a.action)).to.eql(['order.status_changed', 'order.created'])",
+        "pm.expect(result.activities.map((a) => a.action)).to.eql(['order.status_changed', 'order.created'])",
       ),
     ],
   },
